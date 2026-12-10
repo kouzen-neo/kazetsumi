@@ -1,5 +1,5 @@
 # Release: run it from the Actions tab with a version (for example 0.1.1), or push a tag vX.Y.Z.
-# Builds a signed arm64-v8a APK (python.org publishes no 32-bit Android CPython), attaches the bundled gallery-dl and Python
+# Builds a signed arm64-v8a APK (python.org publishes no 32-bit Android CPython), attaches the source of the bundled gallery-dl and Python
 # wheels (their source, for the GPL), and publishes a GitHub release whose description is the
 # version's section of CHANGELOG.md.
 #
@@ -124,16 +124,16 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - name: Bundled engine wheels (gallery-dl and its dependencies, with their source)
+      - name: Source of the bundled gallery-dl and Python libraries (GPL), as published on PyPI
         run: |
-          mkdir -p engine-wheels
+          mkdir -p gallery-dl-source
           grep -v '^#' engine/requirements.lock | while read -r url sha; do
             [ -n "$url" ] || continue
-            file="engine-wheels/$(basename "$url")"
+            file="gallery-dl-source/$(basename "$url")"
             curl -fsSL -o "$file" "$url"
             echo "$sha  $file" | sha256sum -c -
           done
-          (cd engine-wheels && zip -q -X ../engine-wheels.zip ./*.whl)
+          (cd gallery-dl-source && zip -q -X ../gallery-dl-source.zip ./*.whl)
       - name: Checksums
         env:
           GH_TOKEN: ${{ github.token }}
@@ -142,8 +142,8 @@ jobs:
         run: |
           mkdir apks
           gh release download "$TAG" --dir apks --pattern "Kazetsumi-*.apk"
-          mv engine-wheels.zip "apks/engine-wheels-v$VERSION.zip"
-          (cd apks && sha256sum Kazetsumi-*.apk "engine-wheels-v$VERSION.zip" > sha256sums.txt && cat sha256sums.txt)
+          mv gallery-dl-source.zip "apks/gallery-dl-source-v$VERSION.zip"
+          (cd apks && sha256sum Kazetsumi-*.apk "gallery-dl-source-v$VERSION.zip" > sha256sums.txt && cat sha256sums.txt)
       - name: Release description from CHANGELOG.md
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
@@ -166,7 +166,7 @@ jobs:
               echo "  sha256: \`$hash\`"
             done
             echo ""
-            echo "\`engine-wheels-v$VERSION.zip\` holds the gallery-dl and Python library wheels bundled in the APK, as published on PyPI (source included)."
+            echo "\`gallery-dl-source-v$VERSION.zip\` is not needed to use the app: it is the source of gallery-dl (GPL-2.0) and the Python libraries bundled in the APK, as published on PyPI."
             echo ""
             echo "*Full changelog: [CHANGELOG.md]($REPO_URL/blob/main/CHANGELOG.md)*"
           } > body.md
@@ -177,5 +177,5 @@ jobs:
           TAG: ${{ needs.prepare.outputs.tag }}
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          gh release upload "$TAG" apks/sha256sums.txt "apks/engine-wheels-v$VERSION.zip" --clobber
+          gh release upload "$TAG" apks/sha256sums.txt "apks/gallery-dl-source-v$VERSION.zip" --clobber
           gh release edit "$TAG" --notes-file body.md --draft=false --latest
