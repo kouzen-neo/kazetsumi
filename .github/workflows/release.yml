@@ -1,7 +1,7 @@
 # Release: run it from the Actions tab with a version (for example 0.1.1), or push a tag vX.Y.Z.
-# Builds a signed arm64-v8a APK (python.org publishes no 32-bit Android CPython), attaches the source of the bundled gallery-dl and Python
-# wheels (their source, for the GPL), and publishes a GitHub release whose description is the
-# version's section of CHANGELOG.md.
+# Builds a signed arm64-v8a APK (python.org publishes no 32-bit Android CPython), attaches the
+# source of the bundled gallery-dl and Python libraries (for the GPL), and publishes a GitHub
+# release whose description is the version's section of CHANGELOG.md.
 #
 # Secrets: KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD.
 name: Release
