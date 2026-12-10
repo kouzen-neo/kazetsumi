@@ -11,6 +11,10 @@ updates:
     groups:
       androidx:
         patterns: ["androidx.*"]
+    ignore:
+      # Haze 2 changes the API; it needs code changes, not a version bump.
+      - dependency-name: dev.chrisbanes.haze:haze
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker
     directory: /
     schedule:
