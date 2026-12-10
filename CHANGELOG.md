@@ -1,0 +1,32 @@
+# Changelog
+
+All notable changes to Kazetsumi are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [v0.1.0] - 2026-12-11
+
+Initial release.
+
+### Added
+
+- **Downloads through gallery-dl.** The official CPython for Android runs gallery-dl 1.32.22 in a
+  separate process. Chapters download in the background with a notification, survive the app
+  being closed, and resume after a lost connection. Saved to `Download/Kazetsumi`, or to the
+  app's own folder.
+- **Native Browse.** Popular, latest and search, with status and genre filters and a chapter
+  language choice (All, EN, JP, KR, CN). Sources come as a signed source pack from
+  [kazetsumi-sources](https://github.com/Notko-dump/kazetsumi-sources): More > Sources > Check for
+  updates, or Install from a file. A new pack updates the sources without a new app version.
+- **Built-in browser.** Tabs, a start page of popular manga sites, suggestions for supported sites
+  while typing an address, and a Download button on every page gallery-dl supports. Ad blocking
+  with AdGuard's filter lists, downloaded at runtime.
+- **Library and reader.** Downloaded manga as a cover grid; tap a chapter to read it in a vertical
+  reader. Share a chapter as CBZ or PDF, or delete it; long-press to select several chapters.
+- **Translate.** Sends a chapter to a translator app with its manga title, chapter and cover.
+- **Blocked sites.** DNS-over-HTTPS for downloads (on by default) and as a fallback for browser
+  pages that fail to load.
+- **Engine update.** More > Update engine installs the newest gallery-dl from PyPI, checks its
+  SHA-256 and rolls back if it does not start.
+- **Look.** Material 3 Expressive with a floating navigation bar, monochrome or wallpaper colors,
+  light, dark and pure black.

@@ -1,0 +1,29 @@
+# Gradle and Android build output
+.gradle/
+.kotlin/
+build/
+local.properties
+*.apk
+*.aab
+
+# Engine files assembled by tools/prepare-engine.sh (downloaded, never committed)
+app/src/main/engine-generated/
+
+# Signing: never commit keystores or their passwords
+keystore.properties
+*.jks
+*.keystore
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# IDE and OS
+.idea/
+*.iml
+.DS_Store
+
+# Secrets
+.env
+*.pem

@@ -1,0 +1,75 @@
+# Style checks, engine and app tests, Android Lint and a debug build (x86_64 emulator ABI) on every
+# push and pull request.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  KTLINT_VERSION: "1.5.0"
+  KTLINT_SHA256: a27854622198800f50971a049dcdba38f2105d47e7e7258786c7d28045c5735d
+
+jobs:
+  ktlint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: ktlint (rules in .editorconfig)
+        run: |
+          curl -fsSL -o ktlint.jar \
+            "https://repo1.maven.org/maven2/com/pinterest/ktlint/ktlint-cli/$KTLINT_VERSION/ktlint-cli-$KTLINT_VERSION-all.jar"
+          echo "$KTLINT_SHA256  ktlint.jar" | sha256sum -c -
+          java -jar ktlint.jar --relative "app/src/**/*.kt" "**/*.kts" "!kazetsumi-sources/**"
+
+  engine:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: Engine tests
+        run: python3 -m unittest discover -s engine/python/tests -t engine/python
+
+  app:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      # The engine's .pyc files must come from the same Python minor as the bundled CPython.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Android SDK parts (platform 37, build-tools, NDK)
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            "platforms;android-37.0" "build-tools;37.0.0" "ndk;26.3.11579264" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/kazetsumi
+          key: engine-${{ hashFiles('engine/python.lock', 'engine/requirements.lock') }}
+      - name: Engine files (CPython, gallery-dl, launcher; SHA-256 pinned)
+        run: KAZETSUMI_ABIS=x86_64 tools/prepare-engine.sh
+      - name: Unit tests
+        run: ./gradlew testDebugUnitTest
+      - name: Android Lint (fails on errors)
+        run: ./gradlew lintDebug
+      - name: Debug build
+        run: ./gradlew assembleDebug -PabiFilter=x86_64

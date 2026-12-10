@@ -1,0 +1,102 @@
+<div align="center">
+  <img src="docs/assets/app_icon.png" width="100" alt="Logo Kazetsumi" />
+  <h1>Kazetsumi</h1>
+
+  <p>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg?style=for-the-badge" alt="License: Apache 2.0"></a>
+    <a href="https://github.com/kouzen-neo/kazetsumi/releases"><img src="https://img.shields.io/github/v/release/kouzen-neo/kazetsumi?style=for-the-badge&color=7CC4FF" alt="Latest release"></a>
+    <a href="https://developer.android.com"><img src="https://img.shields.io/badge/Android-API%2026%2B-3DDC84.svg?style=for-the-badge&logo=android&logoColor=white" alt="Android 8.0+"></a>
+    <a href="https://github.com/mikf/gallery-dl"><img src="https://img.shields.io/badge/gallery--dl-1.32.22-14213D.svg?style=for-the-badge" alt="gallery-dl 1.32.22"></a>
+    <a href="https://www.python.org/downloads/android/"><img src="https://img.shields.io/badge/Python-3.14-3776AB.svg?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.14"></a>
+    <a href="https://developer.android.com/compose"><img src="https://img.shields.io/badge/Jetpack_Compose-Material_3_Expressive-7CC4FF.svg?style=for-the-badge&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose"></a>
+  </p>
+
+  <p>
+    <a href="README.md"><img src="https://img.shields.io/badge/EN-6e7681.svg?style=for-the-badge" alt="English"></a>
+    <a href="README.id.md"><img src="https://img.shields.io/badge/ID-0078D4.svg?style=for-the-badge" alt="Bahasa Indonesia"></a>
+  </p>
+</div>
+
+Kazetsumi adalah aplikasi Android untuk mengunduh manga, dibangun di atas
+[gallery-dl](https://github.com/mikf/gallery-dl). Jelajahi situs manga secara native, buka situs
+lain di browser bawaan, unduh chapter di latar belakang, lalu baca tanpa internet.
+
+<p align="center">
+  <img src="docs/screenshots/library.webp" width="24%" alt="Library">
+  <img src="docs/screenshots/browse.webp" width="24%" alt="Browse">
+  <img src="docs/screenshots/downloads.webp" width="24%" alt="Downloads">
+  <img src="docs/screenshots/browser.webp" width="24%" alt="Browser">
+  <br>
+  <sub>Library · Browse · Downloads · Browser</sub>
+</p>
+
+---
+
+## Fitur
+
+- **Browse native**: daftar populer, terbaru, pencarian, serta filter status dan genre.
+  Sumbernya berupa source pack bertanda tangan yang bisa diperbarui tanpa versi aplikasi baru.
+- **Browser bawaan untuk situs lain**: tombol Download muncul di setiap halaman yang didukung
+  gallery-dl. Ada tab, saran alamat untuk situs yang didukung, halaman awal berisi situs manga
+  populer, dan pemblokir iklan dengan daftar filter AdGuard (diunduh saat aplikasi berjalan).
+- **Unduhan di latar belakang**: antrean dengan notifikasi yang melanjutkan unduhan setelah
+  terputus. Disimpan di `Download/Kazetsumi` (atau folder milik aplikasi).
+- **Library dan pembaca**: manga yang sudah diunduh dalam grid sampul, pembaca vertikal, ekspor
+  CBZ dan PDF, tekan lama untuk memilih beberapa chapter.
+- **Translate**: mengirim chapter ke aplikasi penerjemah, lengkap dengan judul, chapter, dan
+  sampulnya.
+- **Situs yang diblokir**: DNS-over-HTTPS untuk unduhan, dan sebagai cadangan untuk halaman yang
+  gagal dimuat.
+- **Update engine**: More, Update engine memasang gallery-dl terbaru dari PyPI, memeriksa
+  SHA-256-nya, dan kembali ke versi lama kalau gagal berjalan.
+- **Tampilan**: Material 3 Expressive, warna monokrom atau mengikuti wallpaper, terang, gelap,
+  dan hitam pekat.
+
+## Unduh
+
+Ambil APK dari [Releases](https://github.com/kouzen-neo/kazetsumi/releases): `arm64-v8a` untuk
+kebanyakan HP. Lalu pasang sumber Browse di aplikasi: More > Sources > Check for updates.
+Perubahan tiap versi: [CHANGELOG.md](CHANGELOG.md).
+
+---
+
+## Cara kerja
+
+gallery-dl ditulis dengan Python. Aplikasi membawa CPython resmi untuk Android dari python.org
+dan menjalankan gallery-dl sebagai **proses terpisah**: `libkzpy.so` adalah launcher kecil yang
+dibangun dengan NDK, dan `kazetsumi_engine` adalah pembungkus yang melaporkan progres sebagai
+baris JSON.
+
+```
+app (Kotlin, Compose)  --ProcessBuilder-->  libkzpy.so -m kazetsumi_engine <command> <url>
+                       <--JSON lines-------   gallery-dl (unchanged)
+```
+
+Detail: [`docs/architecture.md`](docs/architecture.md). Aturan UI: [`docs/design.md`](docs/design.md).
+
+### Source pack
+
+Build release tidak membawa sumber Browse. Sumbernya datang dari repositori
+[`kazetsumi-sources`](https://github.com/Notko-dump/kazetsumi-sources) (submodule git di sini)
+sebagai paket `.kzs` bertanda tangan. Aplikasi mengunduh paket terbaru dari rilis repositori itu
+(More, Sources), memeriksa tanda tangan ECDSA-nya, menolak paket untuk `SOURCE_API_VERSION` lain,
+lalu memuatnya dengan `DexClassLoader`. Untuk menambah situs, lihat README `kazetsumi-sources`.
+
+---
+
+## Build
+
+Butuh JDK 21, Python 3.14, dan Android SDK (platform 37, build-tools 37.0.0, NDK 26.3). Perintah
+lengkapnya ada di [README bahasa Inggris](README.md#build). `nix develop` (Nix flake) atau `Dockerfile` sudah
+menyediakan semuanya. Untuk berkontribusi, lihat [CONTRIBUTING.md](CONTRIBUTING.md).
+
+---
+
+## Lisensi
+
+- gallery-dl: GPL-2.0-only, oleh Mike Fährmann. Disertakan tanpa diubah sebagai program terpisah.
+- `engine/` (pembungkus dan launcher): GPL-2.0-only, karena mengimpor gallery-dl.
+- CPython: PSF License. requests, urllib3, idna, certifi, charset-normalizer: lisensi permisif
+  masing-masing.
+- Font Google Sans Flex dan ikon aplikasi (dari JetBrains Mono): SIL Open Font License 1.1.
+- Aplikasi Android: Apache License 2.0, lihat [LICENSE](LICENSE).

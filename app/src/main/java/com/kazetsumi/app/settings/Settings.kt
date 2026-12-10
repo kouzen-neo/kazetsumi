@@ -1,0 +1,93 @@
+package com.kazetsumi.app.settings
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.core.content.edit
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** User settings, kept in SharedPreferences and exposed as flows. */
+class Settings(
+    context: Context,
+) {
+    private val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+    /** On by default: several ISPs in Indonesia block manga sites through DNS. */
+    val useDoh = BooleanSetting(prefs, "use_doh", default = true)
+
+    /** Downloads wait for an unmetered network. */
+    val wifiOnly = BooleanSetting(prefs, "wifi_only", default = false)
+
+    /** Adult titles and sites are hidden unless this is on. */
+    val showAdult = BooleanSetting(prefs, "show_adult", default = false)
+
+    /** Save chapters to the shared Download/Kazetsumi folder instead of the app's own folder. */
+    val saveToDownloads = BooleanSetting(prefs, "save_to_downloads", default = true)
+
+    /**
+     * The in-app browser retries sites that fail to load through DNS-over-HTTPS. Sites that
+     * load normally (or through a VPN) are never rerouted.
+     */
+    val browserDoh = BooleanSetting(prefs, "browser_doh", default = true)
+
+    /** Ad blocking in the in-app browser (AdGuard filter lists). */
+    val blockAds = BooleanSetting(prefs, "block_ads", default = true)
+
+    /** "SYSTEM", "LIGHT" or "DARK" (ThemeMode names). */
+    val themeMode = StringSetting(prefs, "theme_mode", default = "SYSTEM")
+
+    /** "MONOCHROME" or "WALLPAPER" (Palette names). An old "TEAL" reads as monochrome. */
+    val palette = StringSetting(prefs, "palette", default = "MONOCHROME", allowed = setOf("MONOCHROME", "WALLPAPER"))
+
+    /** Black background in dark mode. */
+    val pureBlack = BooleanSetting(prefs, "pure_black", default = false)
+
+    /** Source the Browse tab shows (a MangaSource key). */
+    val browseSource = StringSetting(prefs, "browse_source", default = "mangadex")
+
+    /** Chapter language for MangaDex; empty means every language. Other stored codes read as every language. */
+    val language = StringSetting(prefs, "chapter_language", default = "", allowed = CHAPTER_LANGUAGES.toSet())
+
+    companion object {
+        private const val FILE = "settings"
+
+        /** MangaDex codes offered for chapters: every language, English, Japanese, Korean, Chinese. */
+        val CHAPTER_LANGUAGES = listOf("", "en", "ja", "ko", "zh")
+    }
+}
+
+class BooleanSetting(
+    private val prefs: SharedPreferences,
+    private val key: String,
+    default: Boolean,
+) {
+    private val state = MutableStateFlow(prefs.getBoolean(key, default))
+    val flow: StateFlow<Boolean> = state.asStateFlow()
+    val value get() = state.value
+
+    fun set(value: Boolean) {
+        prefs.edit { putBoolean(key, value) }
+        state.value = value
+    }
+}
+
+class StringSetting(
+    private val prefs: SharedPreferences,
+    private val key: String,
+    default: String,
+    /** Values still offered; anything else stored (from an older version) reads as [default]. */
+    allowed: Set<String>? = null,
+) {
+    private val state =
+        MutableStateFlow(
+            (prefs.getString(key, default) ?: default).let { if (allowed == null || it in allowed) it else default },
+        )
+    val flow: StateFlow<String> = state.asStateFlow()
+    val value get() = state.value
+
+    fun set(value: String) {
+        prefs.edit { putString(key, value) }
+        state.value = value
+    }
+}

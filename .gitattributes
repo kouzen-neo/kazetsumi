@@ -1,0 +1,23 @@
+# Line endings: keep LF in the repository; Windows scripts keep CRLF.
+* text=auto eol=lf
+*.bat text eol=crlf
+gradlew text eol=lf
+
+# Licence texts stay byte for byte as published.
+app/src/main/assets/licenses/** -text
+
+# Binary assets.
+*.png binary
+*.webp binary
+*.ttf binary
+*.jar binary
+
+# GitHub language statistics: the app is Kotlin. The engine wrapper (Python, GPL-2.0-only), its
+# launcher (C), build scripts and the Nix and Docker setups are support code.
+engine/** linguist-vendored
+tools/** linguist-vendored
+*.sh linguist-vendored
+*.nix linguist-vendored
+Dockerfile linguist-vendored
+gradlew linguist-vendored
+*.bat linguist-vendored

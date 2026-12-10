@@ -1,0 +1,38 @@
+# Checks that the Nix flake's dev shell builds the app: `nix develop`, then the same steps as CI.
+name: Nix
+
+on:
+  push:
+    branches: [main]
+    paths: ["flake.nix", "flake.lock", ".github/workflows/nix.yml"]
+  pull_request:
+    paths: ["flake.nix", "flake.lock", ".github/workflows/nix.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dev-shell:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: cachix/install-nix-action@v32
+      - name: Lock file (created on the first run, then committed)
+        run: |
+          nix flake lock
+          echo "--- flake.lock ---"
+          cat flake.lock
+      - name: Flake check
+        run: nix flake check
+      - name: Engine, unit tests and debug build inside the dev shell
+        run: |
+          nix develop --command bash -c '
+            set -euo pipefail
+            java -version
+            python3 --version
+            KAZETSUMI_ABIS=x86_64 tools/prepare-engine.sh
+            ./gradlew --no-daemon testDebugUnitTest assembleDebug -PabiFilter=x86_64
+          '

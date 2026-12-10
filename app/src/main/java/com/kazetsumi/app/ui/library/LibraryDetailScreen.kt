@@ -1,0 +1,387 @@
+package com.kazetsumi.app.ui.library
+
+import android.content.Intent
+import android.util.Log
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kazetsumi.app.R
+import com.kazetsumi.app.library.LibraryChapter
+import com.kazetsumi.app.library.LibraryManga
+import com.kazetsumi.app.share.ShareActions
+import com.kazetsumi.app.ui.components.Cover
+import com.kazetsumi.app.ui.components.LocalAppMessages
+import com.kazetsumi.app.ui.components.appContainer
+import com.kazetsumi.app.ui.components.screenContentPadding
+import com.kazetsumi.app.ui.theme.Corners
+import com.kazetsumi.app.ui.theme.Dimens
+import kotlinx.coroutines.launch
+import java.io.IOException
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LibraryDetailScreen(
+    key: String,
+    onBack: () -> Unit,
+    onRead: (String) -> Unit,
+    onCheckNew: (String) -> Unit,
+) {
+    val container = appContainer()
+    val all by container.library.manga.collectAsStateWithLifecycle()
+    val manga = all.firstOrNull { it.key == key }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val messages = LocalAppMessages.current
+    val resources = LocalResources.current
+    val haptic = LocalHapticFeedback.current
+    val library = container.library
+    // Chapter URLs picked by a long press; empty means the normal view.
+    var selected by remember { mutableStateOf(emptySet<String>()) }
+    // The chapter waiting to be translated while the "Kazeko is needed" dialog shows.
+    var kazekoMissing by remember { mutableStateOf<LibraryChapter?>(null) }
+    val selecting = selected.isNotEmpty()
+    BackHandler(enabled = selecting) { selected = emptySet() }
+
+    // Removal is immediate in the list; the files go only once the Undo message has passed.
+    fun removeWithUndo(
+        text: String,
+        remove: suspend () -> LibraryManga?,
+        folders: (LibraryManga) -> List<String>,
+    ) {
+        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+        container.appScope.launch {
+            val before = remove() ?: return@launch
+            messages.showUndo(
+                text,
+                resources.getString(R.string.undo),
+                onUndo = { library.restore(before) },
+                onFinal = { library.purge(folders(before)) },
+            )
+        }
+    }
+
+    fun toggle(chapter: LibraryChapter) {
+        haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+        selected = if (chapter.url in selected) selected - chapter.url else selected + chapter.url
+    }
+
+    fun share(
+        chapters: List<LibraryChapter>,
+        format: ShareActions.ExportFormat,
+    ) {
+        val title = manga?.title.orEmpty()
+        scope.launch {
+            try {
+                ShareActions.shareChapters(context, chapters.map { it.directory to "$title ${it.label}" }, format)
+            } catch (e: IOException) {
+                Log.w(TAG, "Export failed", e)
+                messages.show(resources.getString(R.string.export_failed, e.message.orEmpty()))
+            }
+        }
+    }
+
+    fun delete(chapters: List<LibraryChapter>) {
+        val urls = chapters.map { it.url }.toSet()
+        val text =
+            chapters.singleOrNull()?.let { resources.getString(R.string.chapter_deleted, it.label) }
+                ?: resources.getQuantityString(R.plurals.chapters_deleted, chapters.size, chapters.size)
+        removeWithUndo(
+            text,
+            remove = { library.removeChapters(key, urls) },
+            folders = { before -> before.chapters.filter { it.url in urls }.map { it.directory } },
+        )
+    }
+    kazekoMissing?.let { chapter ->
+        KazekoMissingDialog(
+            onGetKazeko = {
+                kazekoMissing = null
+                context.startActivity(Intent(Intent.ACTION_VIEW, ShareActions.KAZEKO_SITE.toUri()))
+            },
+            onShareElsewhere = {
+                kazekoMissing = null
+                manga?.let { ShareActions.sendToKazeko(context, chapter.directory, it.title, chapter.label, it.coverUrl) }
+            },
+            onDismiss = { kazekoMissing = null },
+        )
+    }
+    Scaffold(
+        topBar = {
+            if (selecting && manga != null) {
+                val picked = manga.chapters.filter { it.url in selected }
+                TopAppBar(
+                    title = { Text(pluralStringResource(R.plurals.selected_count, selected.size, selected.size)) },
+                    navigationIcon = {
+                        IconButton(
+                            onClick = { selected = emptySet() },
+                        ) { Icon(Icons.Rounded.Close, stringResource(R.string.cancel)) }
+                    },
+                    actions = {
+                        IconButton(onClick = { selected = manga.chapters.map { it.url }.toSet() }) {
+                            Icon(Icons.Rounded.SelectAll, stringResource(R.string.select_all))
+                        }
+                        IconButton(onClick = {
+                            share(picked, ShareActions.ExportFormat.CBZ)
+                            selected = emptySet()
+                        }) { Icon(Icons.Rounded.Archive, stringResource(R.string.share_cbz_full)) }
+                        IconButton(onClick = {
+                            share(picked, ShareActions.ExportFormat.PDF)
+                            selected = emptySet()
+                        }) { Icon(Icons.Rounded.PictureAsPdf, stringResource(R.string.share_pdf)) }
+                        IconButton(onClick = {
+                            delete(picked)
+                            selected = emptySet()
+                        }) { Icon(Icons.Rounded.Delete, stringResource(R.string.delete), tint = MaterialTheme.colorScheme.error) }
+                    },
+                )
+            } else {
+                TopAppBar(
+                    title = {},
+                    navigationIcon = {
+                        IconButton(
+                            onClick = onBack,
+                        ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
+                    },
+                    actions = {
+                        if (manga != null) {
+                            IconButton(onClick = {
+                                removeWithUndo(
+                                    resources.getString(R.string.manga_deleted, manga.title),
+                                    remove = { library.removeManga(key) },
+                                    folders = { removed -> removed.chapters.map { it.directory } },
+                                )
+                                onBack()
+                            }) { Icon(Icons.Rounded.Delete, stringResource(R.string.delete_manga)) }
+                        }
+                    },
+                )
+            }
+        },
+    ) { padding ->
+        if (manga == null) return@Scaffold
+        LazyColumn(
+            contentPadding = screenContentPadding(padding, bottom = padding.calculateBottomPadding() + Dimens.SpaceXl),
+            verticalArrangement = Arrangement.spacedBy(Dimens.SpaceS),
+        ) {
+            item { Header(manga, onCheckNew, Modifier.padding(bottom = Dimens.SpaceM)) }
+            items(manga.chapters, key = { it.url }) { chapter ->
+                ChapterCard(
+                    chapter = chapter,
+                    selecting = selecting,
+                    isSelected = chapter.url in selected,
+                    onClick = { if (selecting) toggle(chapter) else onRead(chapter.directory) },
+                    onLongClick = { toggle(chapter) },
+                    onTranslate = {
+                        if (ShareActions.isKazekoInstalled(context)) {
+                            ShareActions.sendToKazeko(context, chapter.directory, manga.title, chapter.label, manga.coverUrl)
+                        } else {
+                            kazekoMissing = chapter
+                        }
+                    },
+                    onShare = { format -> share(listOf(chapter), format) },
+                    onDelete = { delete(listOf(chapter)) },
+                )
+            }
+        }
+    }
+}
+
+private const val TAG = "LibraryDetail"
+
+/** Long titles are cut here so the cover and buttons stay in view. */
+private const val TITLE_MAX_LINES = 4
+
+/** Site keys shown with their usual spelling; others get a capital first letter. */
+private val SITE_NAMES = mapOf("mangadex" to "MangaDex", "weebcentral" to "Weeb Central", "rawkuma" to "Rawkuma")
+
+private fun siteName(site: String) = SITE_NAMES[site.lowercase()] ?: site.replaceFirstChar { it.uppercase() }
+
+@Composable
+private fun Header(
+    manga: LibraryManga,
+    onCheckNew: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(Dimens.SpaceL)) {
+        Cover(manga.coverUrl ?: manga.chapters.firstOrNull()?.let { firstPage(it.directory) }, Modifier.width(Dimens.DetailCoverWidth))
+        Column(verticalArrangement = Arrangement.spacedBy(Dimens.SpaceS)) {
+            Text(manga.title, style = MaterialTheme.typography.headlineSmall, maxLines = TITLE_MAX_LINES, overflow = TextOverflow.Ellipsis)
+            Text(
+                "${siteName(manga.site)} · ${pluralStringResource(R.plurals.chapter_count, manga.chapters.size, manga.chapters.size)}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (manga.url.isNotEmpty()) {
+                FilledTonalButton(onClick = { onCheckNew(manga.url) }) { Text(stringResource(R.string.check_new_chapters)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChapterCard(
+    chapter: LibraryChapter,
+    selecting: Boolean,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onTranslate: () -> Unit,
+    onShare: (ShareActions.ExportFormat) -> Unit,
+    onDelete: () -> Unit,
+) {
+    val shape = RoundedCornerShape(Corners.Card)
+    val border = if (isSelected) BorderStroke(Dimens.SelectedBorder, MaterialTheme.colorScheme.primary) else null
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .then(if (border != null) Modifier.border(border, shape) else Modifier)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(Dimens.SpaceM),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Dimens.SpaceM),
+    ) {
+        val thumbnail = remember(chapter.directory) { firstPage(chapter.directory) }
+        Cover(thumbnail, Modifier.width(Dimens.DownloadCover))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Dimens.SpaceXs)) {
+            Text(chapter.label, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                pluralStringResource(R.plurals.pages_label, chapter.pages, chapter.pages),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (selecting) {
+            Icon(
+                if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                null,
+                tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            return@Row
+        }
+        val translateLabel = stringResource(R.string.send_to_kazeko_full)
+        FilledTonalButton(
+            onClick = onTranslate,
+            contentPadding = PaddingValues(horizontal = Dimens.SpaceM),
+            modifier = Modifier.height(Dimens.SmallButton).semantics { contentDescription = translateLabel },
+        ) {
+            Icon(Icons.Rounded.Translate, null, Modifier.size(Dimens.IconXs))
+            Spacer(Modifier.width(Dimens.SpaceXs))
+            Text(stringResource(R.string.translate), style = MaterialTheme.typography.labelMedium)
+        }
+        ChapterMenu(onShare, onDelete)
+    }
+}
+
+@Composable
+private fun ChapterMenu(
+    onShare: (ShareActions.ExportFormat) -> Unit,
+    onDelete: () -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.more_actions)) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.share_cbz_full)) },
+                leadingIcon = { Icon(Icons.Rounded.Archive, null) },
+                onClick = {
+                    open = false
+                    onShare(ShareActions.ExportFormat.CBZ)
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.share_pdf)) },
+                leadingIcon = { Icon(Icons.Rounded.PictureAsPdf, null) },
+                onClick = {
+                    open = false
+                    onShare(ShareActions.ExportFormat.PDF)
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) },
+                leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                onClick = {
+                    open = false
+                    onDelete()
+                },
+            )
+        }
+    }
+}
+
+/** Shown when Translate is tapped without Kazeko installed. */
+@Composable
+private fun KazekoMissingDialog(
+    onGetKazeko: () -> Unit,
+    onShareElsewhere: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Rounded.Translate, null) },
+        title = { Text(stringResource(R.string.kazeko_needed_title)) },
+        text = { Text(stringResource(R.string.kazeko_needed_body)) },
+        confirmButton = { TextButton(onClick = onGetKazeko) { Text(stringResource(R.string.kazeko_get)) } },
+        dismissButton = { TextButton(onClick = onShareElsewhere) { Text(stringResource(R.string.kazeko_share_elsewhere)) } },
+    )
+}

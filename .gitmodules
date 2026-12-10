@@ -1,0 +1,3 @@
+[submodule "kazetsumi-sources"]
+	path = kazetsumi-sources
+	url = https://github.com/Notko-dump/kazetsumi-sources.git

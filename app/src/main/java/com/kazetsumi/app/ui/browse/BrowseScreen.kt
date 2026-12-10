@@ -1,0 +1,187 @@
+package com.kazetsumi.app.ui.browse
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kazetsumi.app.R
+import com.kazetsumi.app.ui.components.CoverTile
+import com.kazetsumi.app.ui.components.ErrorBlock
+import com.kazetsumi.app.ui.components.ScreenHeader
+import com.kazetsumi.app.ui.components.SearchField
+import com.kazetsumi.app.ui.components.SegmentedChoice
+import com.kazetsumi.app.ui.components.appContainer
+import com.kazetsumi.app.ui.components.appViewModel
+import com.kazetsumi.app.ui.components.screenContentPadding
+import com.kazetsumi.app.ui.sources.SourcePackEmpty
+import com.kazetsumi.app.ui.theme.Dimens
+import com.kazetsumi.source.api.BrowseMode
+
+private const val LOAD_MORE_THRESHOLD = 6
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun BrowseScreen(
+    onOpenManga: (source: String, id: String) -> Unit,
+    onOpenBrowser: () -> Unit,
+) {
+    val viewModel = appViewModel { BrowseViewModel(it) }
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val container = appContainer()
+    val sources = container.sources
+    val sourceName = container.source(state.source)?.name.orEmpty()
+    val pack by container.packs.pack.collectAsStateWithLifecycle()
+    val grid = rememberLazyGridState()
+    val nearEnd by remember {
+        derivedStateOf {
+            val last =
+                grid.layoutInfo.visibleItemsInfo
+                    .lastOrNull()
+                    ?.index ?: 0
+            last >= grid.layoutInfo.totalItemsCount - LOAD_MORE_THRESHOLD
+        }
+    }
+    LaunchedEffect(nearEnd, state.items.size) { if (nearEnd) viewModel.loadMore() }
+
+    var showFilters by remember { mutableStateOf(false) }
+    if (showFilters) {
+        FilterSheet(
+            options = state.filterOptions,
+            error = state.filterError,
+            genres = state.genres,
+            status = state.status,
+            onRetry = viewModel::loadFilters,
+            onApply = { genres, status ->
+                showFilters = false
+                viewModel.applyFilters(genres, status)
+            },
+            onDismiss = { showFilters = false },
+        )
+    }
+    Scaffold(
+        topBar = {
+            ScreenHeader(title = stringResource(R.string.tab_browse), subtitle = sourceName) {
+                TextButton(onClick = onOpenBrowser) {
+                    Icon(Icons.Rounded.Language, null, Modifier.size(Dimens.IconS))
+                    Spacer(Modifier.width(Dimens.SpaceXs))
+                    Text(stringResource(R.string.source_browser))
+                }
+            }
+        },
+    ) { padding ->
+        if (pack == null) {
+            SourcePackEmpty(Modifier.padding(padding))
+            return@Scaffold
+        }
+        LazyVerticalGrid(
+            state = grid,
+            columns = GridCells.Adaptive(Dimens.CoverMinWidth),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = screenContentPadding(padding, bottom = Dimens.NavBarClearance),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.SpaceM),
+            verticalArrangement = Arrangement.spacedBy(Dimens.SpaceL),
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                SegmentedChoice(sources.map { it.key to it.name }, state.source, viewModel::setSource)
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                SearchField(
+                    query = state.query,
+                    onQueryChange = viewModel::onQueryChange,
+                    placeholder = stringResource(R.string.search_source, sourceName),
+                    onSearch = viewModel::search,
+                )
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Dimens.SpaceS)) {
+                    SegmentedChoice(
+                        listOf(
+                            BrowseMode.POPULAR to stringResource(R.string.mode_popular),
+                            BrowseMode.LATEST to stringResource(R.string.mode_latest),
+                        ),
+                        state.mode,
+                        viewModel::setMode,
+                        Modifier.weight(1f),
+                    )
+                    FilterButton(state.filterCount) {
+                        viewModel.loadFilters()
+                        showFilters = true
+                    }
+                }
+            }
+            items(state.items, key = { it.id }) { manga ->
+                val licensed = manga.id in state.licensed
+                CoverTile(
+                    manga.coverUrl,
+                    manga.title,
+                    subtitle = if (licensed) stringResource(R.string.licensed_badge) else null,
+                    onClick = { onOpenManga(state.source, manga.id) },
+                    dimmed = licensed,
+                )
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                when {
+                    state.error != null ->
+                        ErrorBlock(stringResource(R.string.error_source, sourceName, state.error.orEmpty()), viewModel::retry)
+                    state.loading ->
+                        Box(Modifier.fillMaxWidth().padding(Dimens.SpaceL), contentAlignment = Alignment.Center) {
+                            LoadingIndicator(Modifier.size(Dimens.LoadingIndicatorSize))
+                        }
+                    state.items.isEmpty() ->
+                        Text(
+                            stringResource(R.string.browse_empty),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(Dimens.SpaceL),
+                        )
+                }
+            }
+        }
+    }
+}
+
+/** Opens the filter sheet; shows how many filters are on. */
+@Composable
+private fun FilterButton(
+    count: Int,
+    onClick: () -> Unit,
+) {
+    val label = stringResource(R.string.filter_title)
+    BadgedBox(badge = { if (count > 0) Badge { Text(count.toString()) } }) {
+        FilledTonalIconButton(onClick = onClick) { Icon(Icons.Rounded.Tune, label) }
+    }
+}

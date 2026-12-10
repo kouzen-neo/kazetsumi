@@ -1,0 +1,11 @@
+.git
+.gradle
+.kotlin
+build
+**/build
+app/src/main/engine-generated
+local.properties
+keystore.properties
+*.jks
+*.keystore
+*.pem

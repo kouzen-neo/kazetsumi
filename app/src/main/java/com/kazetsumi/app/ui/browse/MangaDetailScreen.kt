@@ -1,0 +1,327 @@
+package com.kazetsumi.app.ui.browse
+
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.TravelExplore
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kazetsumi.app.R
+import com.kazetsumi.app.ui.components.CenteredLoading
+import com.kazetsumi.app.ui.components.ChapterSelectRow
+import com.kazetsumi.app.ui.components.Cover
+import com.kazetsumi.app.ui.components.DownloadSelectionButton
+import com.kazetsumi.app.ui.components.ErrorBlock
+import com.kazetsumi.app.ui.components.SelectionHeader
+import com.kazetsumi.app.ui.components.appContainer
+import com.kazetsumi.app.ui.components.appViewModel
+import com.kazetsumi.app.ui.components.chapterLabeler
+import com.kazetsumi.app.ui.components.screenContentPadding
+import com.kazetsumi.app.ui.theme.Dimens
+import com.kazetsumi.source.api.MangaDetails
+
+private const val COLLAPSED_DESCRIPTION_LINES = 4
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MangaDetailScreen(
+    source: String,
+    id: String,
+    onBack: () -> Unit,
+    onOpenBrowser: (String) -> Unit,
+) {
+    val viewModel = appViewModel(key = "$source-$id") { MangaDetailViewModel(it, source, id) }
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val sourceName = appContainer().source(source)?.name ?: source
+    val label = chapterLabeler()
+    var pickSite by remember { mutableStateOf(false) }
+    val title = state.details?.summary?.title
+    if (pickSite && title != null) {
+        OtherSitePicker(
+            title = title,
+            onPick = { url ->
+                pickSite = false
+                onOpenBrowser(url)
+            },
+            onDismiss = { pickSite = false },
+        )
+    }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        state.details
+                            ?.summary
+                            ?.title
+                            .orEmpty(),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                navigationIcon = {
+                    IconButton(
+                        onClick = onBack,
+                    ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
+                },
+            )
+        },
+        floatingActionButton = {
+            DownloadSelectionButton(state.selected.size) { viewModel.download { label(it.volume, it.number, it.title) } }
+        },
+    ) { padding ->
+        val details = state.details
+        if (details == null) {
+            if (state.error != null) {
+                ErrorBlock(stringResource(R.string.error_source, sourceName, state.error.orEmpty()), viewModel::load, Modifier)
+            } else {
+                CenteredLoading()
+            }
+            return@Scaffold
+        }
+        LazyColumn(
+            contentPadding = screenContentPadding(padding, bottom = padding.calculateBottomPadding() + Dimens.NavBarClearance),
+            verticalArrangement = Arrangement.spacedBy(Dimens.SpaceS),
+        ) {
+            item { Header(details) }
+            if (state.chapters.isNotEmpty() && !state.loading) {
+                item {
+                    val missing = missingChapters(state, details.lastChapter)
+                    OtherSites(
+                        note =
+                            when {
+                                missing == null -> null
+                                missing.isEmpty() -> stringResource(R.string.chapters_partly_licensed)
+                                else -> stringResource(R.string.chapters_incomplete, newestChapter(state), missing)
+                            },
+                        onSearch = { pickSite = true },
+                    )
+                }
+            }
+            if (state.chapters.isNotEmpty()) {
+                item {
+                    val language = state.language.ifEmpty { stringResource(R.string.language_all) }
+                    val source =
+                        if (state.fromPublisher) {
+                            stringResource(
+                                R.string.from_publisher,
+                            )
+                        } else {
+                            stringResource(R.string.language_label, language)
+                        }
+                    SelectionHeader(
+                        title = "$source · ${state.chapters.size}",
+                        allSelected = state.chapters.isNotEmpty() && state.selected.size == state.chapters.size,
+                        onSelectAll = viewModel::selectAll,
+                    )
+                }
+            }
+            when {
+                state.loading -> item { CenteredLoading() }
+                state.error != null ->
+                    item {
+                        ErrorBlock(
+                            stringResource(R.string.error_source, sourceName, state.error.orEmpty()),
+                            viewModel::load,
+                        )
+                    }
+                state.chapters.isEmpty() ->
+                    item {
+                        NoHostedChapters(state.publisher, state.external.isNotEmpty()) { pickSite = true }
+                    }
+            }
+            items(state.chapters, key = { it.url }) { chapter ->
+                val details =
+                    listOf(
+                        chapter.language.uppercase(),
+                        chapter.group,
+                        if (chapter.pages >
+                            0
+                        ) {
+                            pluralStringResource(R.plurals.pages_label, chapter.pages, chapter.pages)
+                        } else {
+                            ""
+                        },
+                    ).filter { it.isNotEmpty() }
+                        .joinToString(" · ")
+                ChapterSelectRow(label(chapter.volume, chapter.number, chapter.title), details, chapter.url in state.selected) {
+                    viewModel.toggle(chapter.url)
+                }
+            }
+        }
+    }
+}
+
+/** Lets the user pick which gallery-dl-supported site to search for [title]. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OtherSitePicker(
+    title: String,
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val pack by appContainer().packs.pack.collectAsStateWithLifecycle()
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Text(
+            stringResource(R.string.search_other_sites_for, title),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(horizontal = Dimens.ScreenMargin, vertical = Dimens.SpaceS),
+        )
+        LazyColumn(contentPadding = PaddingValues(bottom = Dimens.SpaceXl)) {
+            items(pack?.searchSites.orEmpty(), key = { it.host }) { site ->
+                ListItem(
+                    headlineContent = { Text(site.name) },
+                    supportingContent = { Text(site.host) },
+                    leadingContent = { Icon(Icons.Rounded.Public, contentDescription = null) },
+                    modifier = Modifier.clickable { onPick(site.searchUrl(title)) },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The final chapter number when the list looks incomplete (newest listed chapter below the
+ * series' last one), "" when it is incomplete for an unknown amount (some chapters only link to
+ * a publisher), null when it looks complete.
+ */
+private fun missingChapters(
+    state: MangaDetailState,
+    lastChapter: String,
+): String? {
+    if (state.fromPublisher) return null
+    val last = lastChapter.toDoubleOrNull()
+    val newest = state.chapters.mapNotNull { it.number.toDoubleOrNull() }.maxOrNull() ?: 0.0
+    return when {
+        last != null && newest < last -> lastChapter
+        state.external.isNotEmpty() -> ""
+        else -> null
+    }
+}
+
+/** Highest chapter number MangaDex lists, as text ("0" when none is numbered). */
+private fun newestChapter(state: MangaDetailState): String =
+    state.chapters
+        .maxByOrNull { it.number.toDoubleOrNull() ?: -1.0 }
+        ?.number
+        ?.ifEmpty { "0" } ?: "0"
+
+/** Link to the other-site search, with a note when MangaDex is missing chapters. */
+@Composable
+private fun OtherSites(
+    note: String?,
+    onSearch: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.SpaceXs)) {
+        if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val content: @Composable () -> Unit = {
+            Icon(Icons.Rounded.TravelExplore, contentDescription = null)
+            Spacer(Modifier.width(Dimens.SpaceS))
+            Text(stringResource(R.string.search_other_sites))
+        }
+        if (note != null) {
+            FilledTonalButton(onClick = onSearch) { content() }
+        } else {
+            TextButton(onClick = onSearch) { content() }
+        }
+    }
+}
+
+/** Explains why nothing can be downloaded here and offers the other-site search. */
+@Composable
+private fun NoHostedChapters(
+    publisher: PublisherSupport,
+    licensed: Boolean,
+    onSearchOtherSites: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.SpaceS)) {
+        val message =
+            when {
+                publisher == PublisherSupport.CHECKING -> R.string.publisher_checking
+                licensed -> R.string.no_chapters_licensed
+                else -> R.string.no_chapters
+            }
+        Text(stringResource(message), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (publisher == PublisherSupport.CHECKING) {
+            CenteredLoading()
+        } else {
+            FilledTonalButton(onClick = onSearchOtherSites) {
+                Icon(Icons.Rounded.TravelExplore, contentDescription = null)
+                Spacer(Modifier.width(Dimens.SpaceS))
+                Text(stringResource(R.string.search_other_sites))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Header(details: MangaDetails) {
+    var expanded by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.SpaceM)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.SpaceL)) {
+            Cover(details.summary.coverUrl, Modifier.width(Dimens.DetailCoverWidth))
+            Column(verticalArrangement = Arrangement.spacedBy(Dimens.SpaceXs)) {
+                Text(details.summary.title, style = MaterialTheme.typography.headlineSmall)
+                if (details.authors.isNotEmpty()) {
+                    Text(stringResource(R.string.by_authors, details.authors.joinToString()), style = MaterialTheme.typography.bodyMedium)
+                }
+                Text(
+                    listOfNotNull(details.status.replaceFirstChar { it.uppercase() }, details.year?.toString()).joinToString(" · "),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (details.description.isNotEmpty()) {
+            val linkColor = MaterialTheme.colorScheme.primary
+            val description =
+                remember(details.description, linkColor) { MangaDexMarkdown.render(details.description, SpanStyle(color = linkColor)) }
+            Text(
+                description,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = if (expanded) Int.MAX_VALUE else COLLAPSED_DESCRIPTION_LINES,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.animateContentSize(),
+            )
+            TextButton(onClick = { expanded = !expanded }) {
+                Text(stringResource(if (expanded) R.string.show_less else R.string.show_more))
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimens.SpaceS)) {
+            details.tags.forEach { AssistChip(onClick = {}, label = { Text(it) }) }
+        }
+    }
+}

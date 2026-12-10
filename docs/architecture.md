@@ -1,0 +1,94 @@
+# Kazetsumi: architecture
+
+```
+┌──────────────────────────────────────────────┐
+│ UI: Kotlin + Compose (Material 3 Expressive) │  screens, navigation, notifications
+├──────────────────────────────────────────────┤
+│ App layer: ViewModels, WorkManager, stores   │  library, download queue, settings
+├──────────────────────────────────────────────┤
+│ Source pack (DexClassLoader)                 │  native Browse sources, site lists
+├──────────────────────────────────────────────┤
+│ Engine bridge (Kotlin)                       │  starts the Python process, parses
+│                                              │  JSON lines, cancels, resumes
+├──────────────────────────────────────────────┤
+│ Wrapper (Python, GPL-2.0-only)               │  calls the gallery-dl API, emits
+│                                              │  events, installs the DoH resolver
+├──────────────────────────────────────────────┤
+│ gallery-dl (unchanged upstream copy)         │  replaceable by an engine update
+└──────────────────────────────────────────────┘
+```
+
+## Licensing boundary
+
+gallery-dl is licensed GPL-2.0-only. It always runs in a **separate process**: the app starts a
+bundled CPython (`libkzpy.so`, a small NDK launcher) with the wrapper `kazetsumi_engine` and reads
+its output. Python is never loaded into the app process, so the Apache-2.0 libraries the app uses
+(AndroidX, Compose, OkHttp, Haze) are never linked with gallery-dl. The wrapper imports
+gallery-dl and is GPL-2.0-only itself.
+
+Do not copy code from other projects unless its licence is compatible and the file keeps its
+licence header.
+
+## Engine protocol
+
+The wrapper prints one JSON object per line on stdout:
+
+| Event | Fields |
+|---|---|
+| `extractor` | site category, subcategory, whether the URL is supported |
+| `manga` | title, cover URL, description, chapter count |
+| `chapter` | URL, number, minor number, title, language, volume |
+| `page` | chapter, page, count, file path, bytes |
+| `done` | chapter, files written, skipped |
+| `error` | kind (`blocked_dns`, `blocked_sni`, `login_required`, `cloudflare`, `site_changed`, `not_found`, `network`), message |
+
+Commands: `probe`, `list`, `download`, `sites` (`engine/python/kazetsumi_engine/__main__.py`).
+A subclass of `gallery_dl.job.Job` that overrides `handle_queue` lists chapters with their
+metadata; a subclass of `DownloadJob` that overrides `handle_url` reports per-page progress.
+
+The runtime is the official CPython for Android from python.org plus gallery-dl's pure-Python
+dependencies (`requests`, `urllib3`, `idna`, `certifi`, `charset-normalizer`), pinned by SHA-256
+in `engine/requirements.lock` and `engine/python.lock`.
+
+## Network blocking
+
+Some networks block manga sites by DNS or by SNI.
+
+- DNS-over-HTTPS for gallery-dl (the wrapper patches `socket.getaddrinfo`), for the app's own
+  HTTP client, and as a fallback for WebView pages that fail to load.
+- SNI blocking cannot be solved by DoH; the error page points to Android's Private DNS or a VPN.
+- Errors name the cause and one fix, never a traceback.
+
+## Sources and Browse
+
+Native sources implement `MangaSource` from the `source-api` module (repository
+`kazetsumi-sources`, a git submodule here). They ship as a signed source pack, so sources can be
+updated without a new APK. Downloads always go through gallery-dl.
+
+Every other site opens in the built-in browser: on each page change the app asks the engine
+whether gallery-dl supports the URL and shows a Download button if it does. WebView cookies are
+passed to gallery-dl for logins and Cloudflare.
+
+## Background downloads
+
+- WorkManager with a foreground service; downloads continue when the app is closed.
+- Only short strings go into WorkManager input data (10 KB limit).
+- gallery-dl skips existing files, so a download resumes after a kill or a network loss.
+- Notifications show progress, then Open or the failure reason with Retry.
+
+## Engine updates
+
+Each APK bundles a tested gallery-dl. More, Update engine downloads the newest wheel from PyPI,
+checks the SHA-256 PyPI publishes, runs a self-test and rolls back if it fails. If a new
+gallery-dl needs newer dependencies, the app asks for an APK update instead.
+
+When a site change breaks an extractor before a fixed gallery-dl release is out, a small runtime
+fix goes in `engine/python/kazetsumi_engine/site_fixes.py`. gallery-dl's files stay unchanged and
+its own result wins when it has one. Remove a fix once the bundled gallery-dl has it.
+
+## Kazeko
+
+Translate hands a chapter's pages to [Kazeko](https://kazeko.kouzen.my.id), a separate manga
+translator app, through an Android share intent with the manga title, chapter and cover as
+extras. Without Kazeko installed, the app offers its website or any other app. The two apps
+share no code.

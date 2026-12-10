@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: A site to browse, or a broken Browse source
+    url: https://github.com/Notko-dump/kazetsumi-sources/issues
+    about: Native Browse sources live in kazetsumi-sources.
+  - name: A site that does not download
+    url: https://github.com/mikf/gallery-dl/issues
+    about: Download support comes from gallery-dl; check its issues first.

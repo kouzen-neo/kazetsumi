@@ -1,0 +1,4 @@
+# Official CPython for Android from python.org, pinned by SHA-256.
+# Format: <python version> <python.org arch> <Android ABI> <sha256 of the .tar.gz>
+3.14.10 aarch64 arm64-v8a 423c80b957330cf0ebb92b9b20f2294c292144a441bdb0ceb8c69d14928e569b
+3.14.10 x86_64 x86_64 6ebda1fc3f28efc5861cad397254e8ce5d81ba4f83a3cb6a0c124c3826a0e14c
