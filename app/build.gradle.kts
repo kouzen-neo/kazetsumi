@@ -128,7 +128,7 @@ dependencies {
 
     implementation("androidx.compose.material:material-icons-extended")
     // Frosted floating navigation bar (Apache-2.0).
-    implementation("dev.chrisbanes.haze:haze:1.7.3")
+    implementation("dev.chrisbanes.haze:haze:2.2.0")
     implementation("dev.chrisbanes.haze:haze-materials:1.7.3")
 
     implementation("androidx.activity:activity-compose:1.13.0")
