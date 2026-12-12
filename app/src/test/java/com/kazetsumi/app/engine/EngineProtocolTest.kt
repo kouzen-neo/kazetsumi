@@ -1,5 +1,6 @@
 package com.kazetsumi.app.engine
 
+import com.kazetsumi.source.api.IsoDates
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -9,9 +10,32 @@ class EngineProtocolTest {
     fun parsesAChapter() {
         val line =
             """{"event": "chapter", "url": "https://example.org/c/67", "chapter": 67, """ +
-                """"chapter_minor": ".5", "title": "Rain", "lang": "en", "count": 17}"""
+                """"chapter_minor": ".5", "title": "Rain", "lang": "en", "count": 17, "date": "2026-12-11T09:53:00Z"}"""
         val event = EngineProtocol.parse(line)
-        assertEquals(EngineEvent.Chapter(ChapterInfo("https://example.org/c/67", "67.5", "Rain", "en", 17)), event)
+        assertEquals(
+            EngineEvent.Chapter(
+                ChapterInfo(
+                    "https://example.org/c/67",
+                    "67.5",
+                    "Rain",
+                    "en",
+                    17,
+                    IsoDates.parseEpochMillis("2026-12-11T09:53:00Z"),
+                ),
+            ),
+            event,
+        )
+    }
+
+    @Test
+    fun parsesAPageUrl() {
+        val line =
+            """{"event": "page_url", "page": 2, "count": 10, "url": "https://cdn.example.org/2.jpg", """ +
+                """"headers": {"Referer": "https://example.org/c/1"}}"""
+        assertEquals(
+            EngineEvent.PageUrl(RemotePage(2, 10, "https://cdn.example.org/2.jpg", mapOf("Referer" to "https://example.org/c/1"))),
+            EngineProtocol.parse(line),
+        )
     }
 
     @Test

@@ -16,6 +16,12 @@ data class ChapterList(
     val isSingleChapter get() = kind == "chapter" && chapters.size == 1
 }
 
+/** Result of listing the page URLs behind one chapter URL. */
+data class PageList(
+    val pages: List<RemotePage>,
+    val failure: EngineFailure?,
+)
+
 /** Whether gallery-dl supports a URL, and with which site. */
 data class ProbeResult(
     val site: String,
@@ -83,16 +89,40 @@ class EngineClient(
         return ChapterList(title, site, chapters, failure, kind)
     }
 
+    suspend fun listPages(
+        url: String,
+        options: EngineOptions,
+    ): PageList {
+        val pages = mutableListOf<RemotePage>()
+        var failure: EngineFailure? = null
+        runner.run(args("pages", url, options)).collect { event ->
+            when (event) {
+                is EngineEvent.PageUrl -> pages += event.info
+                is EngineEvent.Result -> failure = event.failure
+                else -> Unit
+            }
+        }
+        return PageList(pages, failure)
+    }
+
     fun download(
         url: String,
         destination: File,
-        archive: File,
+        archive: File?,
         options: EngineOptions,
         /** The destination is shared storage (Download/...), which refuses gallery-dl's .part files. */
         sharedStorage: Boolean = false,
     ): Flow<EngineEvent> {
         val extra =
-            listOf("--dest", destination.path, "--archive", archive.path) + if (sharedStorage) listOf("--shared-storage") else emptyList()
+            buildList {
+                add("--dest")
+                add(destination.path)
+                if (archive != null) {
+                    add("--archive")
+                    add(archive.path)
+                }
+                if (sharedStorage) add("--shared-storage")
+            }
         return runner.run(args("download", url, options) + extra)
     }
 

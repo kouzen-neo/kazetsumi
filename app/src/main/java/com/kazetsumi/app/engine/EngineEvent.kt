@@ -36,6 +36,16 @@ data class ChapterInfo(
     val title: String,
     val language: String,
     val pageCount: Int,
+    /** UTC epoch milliseconds when the chapter was published, or 0 when unknown. */
+    val publishedAt: Long = 0L,
+)
+
+/** One remote image URL of a chapter, used by the online reader. */
+data class RemotePage(
+    val page: Int,
+    val count: Int,
+    val url: String,
+    val headers: Map<String, String> = emptyMap(),
 )
 
 /** A site gallery-dl supports; [kinds] are its extractor types such as "manga" or "chapter". */
@@ -72,6 +82,10 @@ sealed interface EngineEvent {
         val path: String,
         val skipped: Boolean,
         val ok: Boolean,
+    ) : EngineEvent
+
+    data class PageUrl(
+        val info: RemotePage,
     ) : EngineEvent
 
     data class Site(

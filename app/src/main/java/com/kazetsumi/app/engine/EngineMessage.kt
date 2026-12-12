@@ -3,6 +3,7 @@ package com.kazetsumi.app.engine
 import com.google.gson.Gson
 import com.google.gson.JsonParseException
 import com.google.gson.annotations.SerializedName
+import com.kazetsumi.source.api.IsoDates
 
 /** Raw protocol line as Gson reads it; every field is optional. */
 internal data class EngineMessage(
@@ -23,6 +24,8 @@ internal data class EngineMessage(
     val ok: Boolean? = null,
     val message: String? = null,
     val kinds: List<String>? = null,
+    val date: String? = null,
+    val headers: Map<String, String>? = null,
 )
 
 object EngineProtocol {
@@ -49,6 +52,17 @@ object EngineProtocol {
                     skipped = message.skipped == true,
                     ok = message.ok == true,
                 )
+            "page_url" ->
+                message.url?.let {
+                    EngineEvent.PageUrl(
+                        RemotePage(
+                            page = message.page ?: 0,
+                            count = message.count ?: 0,
+                            url = it,
+                            headers = message.headers.orEmpty(),
+                        ),
+                    )
+                }
             "directory" -> message.path?.let { EngineEvent.Directory(it) }
             "site" -> message.site?.let { EngineEvent.Site(SiteInfo(it, message.url.orEmpty(), message.kinds.orEmpty())) }
             "result" ->
@@ -70,6 +84,7 @@ object EngineProtocol {
             title = title.orEmpty(),
             language = lang.orEmpty(),
             pageCount = count ?: 0,
+            publishedAt = IsoDates.parseEpochMillis(date),
         )
 
     /** 67.0 with minor ".5" becomes "67.5"; 12.0 becomes "12". */
