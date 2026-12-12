@@ -113,7 +113,7 @@ class MangaDetailViewModel(
             current.chapters
                 .filter { it.url in current.selected }
                 .reversed()
-                .map { DownloadRequest(it.url, label(it), ref, sourceId = id) }
+                .map { DownloadRequest(it.url, label(it), ref, sourceId = id, language = it.language) }
         container.enqueue(requests)
         _state.update { it.copy(selected = emptySet()) }
         return requests.size

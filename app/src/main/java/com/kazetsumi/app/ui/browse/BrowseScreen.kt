@@ -1,7 +1,9 @@
 package com.kazetsumi.app.ui.browse
 
+import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,7 +39,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kazetsumi.app.R
 import com.kazetsumi.app.ui.components.CoverTile
@@ -53,6 +57,8 @@ import com.kazetsumi.app.ui.theme.Dimens
 import com.kazetsumi.source.api.BrowseMode
 
 private const val LOAD_MORE_THRESHOLD = 6
+internal const val REPORT_BROKEN_SOURCE_URL =
+    "https://github.com/Notko-dump/kazetsumi-sources/issues/new?template=broken_source.yml"
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -155,9 +161,17 @@ fun BrowseScreen(
                 )
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
+                val context = LocalContext.current
                 when {
                     state.error != null ->
-                        ErrorBlock(stringResource(R.string.error_source, sourceName, state.error.orEmpty()), viewModel::retry)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            ErrorBlock(stringResource(R.string.error_source, sourceName, state.error.orEmpty()), viewModel::retry)
+                            TextButton(
+                                onClick = {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, REPORT_BROKEN_SOURCE_URL.toUri()))
+                                },
+                            ) { Text(stringResource(R.string.report_broken_source)) }
+                        }
                     state.loading ->
                         Box(Modifier.fillMaxWidth().padding(Dimens.SpaceL), contentAlignment = Alignment.Center) {
                             LoadingIndicator(Modifier.size(Dimens.LoadingIndicatorSize))

@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.pdf.PdfDocument
 import android.util.Log
+import com.kazetsumi.app.settings.Settings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -11,7 +12,22 @@ import java.io.IOException
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
-/** Image files of a downloaded chapter, and CBZ export. */
+/** Maximum page width used when packing images into a PDF. */
+enum class PdfQuality(
+    val settingValue: String,
+    val maxWidth: Int,
+) {
+    ORIGINAL(Settings.PDF_ORIGINAL, 2000),
+    BALANCED(Settings.PDF_BALANCED, 1400),
+    COMPACT(Settings.PDF_COMPACT, 1000),
+    ;
+
+    companion object {
+        fun fromSetting(value: String): PdfQuality = entries.firstOrNull { it.settingValue == value } ?: BALANCED
+    }
+}
+
+/** Image files of a downloaded chapter, and CBZ/PDF export. */
 object ChapterFiles {
     private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "avif")
 
@@ -36,10 +52,18 @@ object ChapterFiles {
         withContext(Dispatchers.IO) {
             if (pageFiles.isEmpty()) throw IOException("No pages to export")
             target.parentFile?.mkdirs()
+            val seenNames = mutableSetOf<String>()
             ZipOutputStream(target.outputStream().buffered()).use { zip ->
                 zip.setLevel(java.util.zip.Deflater.NO_COMPRESSION)
-                for (page in pageFiles) {
-                    zip.putNextEntry(ZipEntry(page.name))
+                pageFiles.forEachIndexed { index, page ->
+                    val entryName =
+                        if (page.name in seenNames) {
+                            "${(index + 1).toString().padStart(ENTRY_DIGITS, '0')}_${page.name}"
+                        } else {
+                            page.name
+                        }
+                    seenNames += entryName
+                    zip.putNextEntry(ZipEntry(entryName))
                     page.inputStream().use { it.copyTo(zip) }
                     zip.closeEntry()
                 }
@@ -54,14 +78,23 @@ object ChapterFiles {
     suspend fun exportPdf(
         directory: String,
         target: File,
+        quality: PdfQuality = PdfQuality.BALANCED,
+    ): File = exportPdfFromFiles(pages(directory), target, quality)
+
+    /** Writes [pageFiles] into a single PDF document using [quality] width bounds. */
+    suspend fun exportPdfFromFiles(
+        pageFiles: List<File>,
+        target: File,
+        quality: PdfQuality = PdfQuality.BALANCED,
     ): File =
         withContext(Dispatchers.IO) {
+            if (pageFiles.isEmpty()) throw IOException("No readable pages to export")
             target.parentFile?.mkdirs()
             val pdf = PdfDocument()
             try {
                 var written = 0
-                for (page in pages(directory)) {
-                    val bitmap = decodeForPdf(page)
+                for (page in pageFiles) {
+                    val bitmap = decodeForPdf(page, quality.maxWidth)
                     if (bitmap == null) {
                         Log.w(TAG, "Skipped unreadable page ${page.name}")
                         continue
@@ -73,7 +106,7 @@ object ChapterFiles {
                     bitmap.recycle()
                     written++
                 }
-                if (written == 0) throw IOException("No readable pages in $directory")
+                if (written == 0) throw IOException("No readable pages to export")
                 target.outputStream().buffered().use { pdf.writeTo(it) }
             } finally {
                 pdf.close()
@@ -81,17 +114,20 @@ object ChapterFiles {
             target
         }
 
-    private fun decodeForPdf(file: File): Bitmap? {
+    private fun decodeForPdf(
+        file: File,
+        maxWidth: Int,
+    ): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         var sample = 1
-        while (bounds.outWidth / sample > PDF_MAX_WIDTH || bounds.outHeight / sample > PDF_MAX_HEIGHT) sample *= 2
+        while (bounds.outWidth / sample > maxWidth || bounds.outHeight / sample > PDF_MAX_HEIGHT) sample *= 2
         return BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
     }
 
-    /** Wide enough for print-size scans; PDF pages may be at most 14,400 units on a side. */
-    private const val PDF_MAX_WIDTH = 2000
+    /** PDF pages may be at most 14,400 units on a side. */
     private const val PDF_MAX_HEIGHT = 14_400
+    private const val ENTRY_DIGITS = 4
     private const val TAG = "ChapterFiles"
 }

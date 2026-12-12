@@ -1,5 +1,6 @@
 package com.kazetsumi.app.ui.sources
 
+import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -24,10 +25,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kazetsumi.app.R
+import com.kazetsumi.app.ui.browse.REPORT_BROKEN_SOURCE_URL
 import com.kazetsumi.app.ui.components.SettingsGroup
 import com.kazetsumi.app.ui.components.SettingsRow
 import com.kazetsumi.app.ui.components.appContainer
@@ -73,6 +77,7 @@ fun SourcesGroup() {
     val viewModel = appViewModel { SourcePackViewModel(it) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val pack by appContainer().packs.pack.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(viewModel::installFile) }
     val current = pack
     val title =
@@ -116,6 +121,9 @@ fun SourcesGroup() {
                             Text(stringResource(R.string.sources_from_file))
                         }
                     }
+                    TextButton(
+                        onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, REPORT_BROKEN_SOURCE_URL.toUri())) },
+                    ) { Text(stringResource(R.string.report_broken_source)) }
                     if (state.upToDate) {
                         Text(
                             stringResource(R.string.sources_up_to_date),

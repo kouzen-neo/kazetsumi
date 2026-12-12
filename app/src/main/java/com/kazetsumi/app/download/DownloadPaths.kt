@@ -54,11 +54,27 @@ object DownloadPaths {
         site: String,
         mangaTitle: String,
         chapterLabel: String,
+    ): File = archiveTarget(root, site, mangaTitle, chapterLabel, "pdf")
+
+    /** Target CBZ path inside [root]: `<site>/<manga>/<chapter>.cbz` with safe, length-capped segments. */
+    fun cbzTarget(
+        root: File,
+        site: String,
+        mangaTitle: String,
+        chapterLabel: String,
+    ): File = archiveTarget(root, site, mangaTitle, chapterLabel, "cbz")
+
+    private fun archiveTarget(
+        root: File,
+        site: String,
+        mangaTitle: String,
+        chapterLabel: String,
+        extension: String,
     ): File {
         val siteDir = sanitizeSegment(site, fallback = "manga")
         val mangaDir = sanitizeSegment(mangaTitle, fallback = "untitled")
         val fileName = sanitizeSegment(chapterLabel, fallback = "chapter")
-        return File(File(File(root, siteDir), mangaDir), "$fileName.pdf")
+        return File(File(File(root, siteDir), mangaDir), "$fileName.$extension")
     }
 
     internal fun sanitizeSegment(

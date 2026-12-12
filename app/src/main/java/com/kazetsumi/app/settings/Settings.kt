@@ -25,9 +25,50 @@ class Settings(
     /** Save chapters to the shared Download/Kazetsumi folder instead of the app's own folder. */
     val saveToDownloads = BooleanSetting(prefs, "save_to_downloads", default = true)
 
-    /** "IMAGES" saves one file per page; "PDF" packs each chapter into a single PDF file. */
+    /** "IMAGES", "PDF", or "CBZ": PDF and CBZ pack each chapter into one file without gallery clutter. */
     val downloadFormat =
-        StringSetting(prefs, "download_format", default = FORMAT_IMAGES, allowed = setOf(FORMAT_IMAGES, FORMAT_PDF))
+        StringSetting(
+            prefs,
+            "download_format",
+            default = FORMAT_IMAGES,
+            allowed = setOf(FORMAT_IMAGES, FORMAT_PDF, FORMAT_CBZ),
+        )
+
+    /** "ORIGINAL", "BALANCED", or "COMPACT" PDF image scaling. */
+    val pdfQuality =
+        StringSetting(
+            prefs,
+            "pdf_quality",
+            default = PDF_BALANCED,
+            allowed = setOf(PDF_ORIGINAL, PDF_BALANCED, PDF_COMPACT),
+        )
+
+    /** Number of concurrent download queues ("1", "2", or "3"). */
+    val parallelDownloads = StringSetting(prefs, "parallel_downloads", default = "1", allowed = setOf("1", "2", "3"))
+
+    /** Reader layout: "WEBTOON", "PAGED_RTL" (manga), or "PAGED_LTR". */
+    val readerMode =
+        StringSetting(
+            prefs,
+            "reader_mode",
+            default = READER_WEBTOON,
+            allowed = setOf(READER_WEBTOON, READER_PAGED_RTL, READER_PAGED_LTR),
+        )
+
+    /** Keep the screen awake while reading. */
+    val keepScreenOn = BooleanSetting(prefs, "keep_screen_on", default = true)
+
+    /** Library sort order: "RECENT", "TITLE", or "UNREAD". */
+    val librarySort =
+        StringSetting(
+            prefs,
+            "library_sort",
+            default = SORT_RECENT,
+            allowed = setOf(SORT_RECENT, SORT_TITLE, SORT_UNREAD),
+        )
+
+    /** Periodically check bookmarked manga for new chapters in the background. */
+    val checkUpdates = BooleanSetting(prefs, "check_updates", default = false)
 
     /**
      * The in-app browser retries sites that fail to load through DNS-over-HTTPS. Sites that
@@ -60,6 +101,16 @@ class Settings(
         val CHAPTER_LANGUAGES = listOf("", "en", "ja", "ko", "zh")
         const val FORMAT_IMAGES = "IMAGES"
         const val FORMAT_PDF = "PDF"
+        const val FORMAT_CBZ = "CBZ"
+        const val PDF_ORIGINAL = "ORIGINAL"
+        const val PDF_BALANCED = "BALANCED"
+        const val PDF_COMPACT = "COMPACT"
+        const val READER_WEBTOON = "WEBTOON"
+        const val READER_PAGED_RTL = "PAGED_RTL"
+        const val READER_PAGED_LTR = "PAGED_LTR"
+        const val SORT_RECENT = "RECENT"
+        const val SORT_TITLE = "TITLE"
+        const val SORT_UNREAD = "UNREAD"
     }
 }
 

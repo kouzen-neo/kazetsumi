@@ -39,12 +39,16 @@ the background, and read them offline.
 - **Built-in browser for everything else**: a Download button appears on every page gallery-dl
   supports. Tabs, address suggestions for supported sites, a start page of popular manga sites,
   and ad blocking with AdGuard's filter lists (downloaded at runtime).
-- **Background downloads**: a queue with notifications that resumes after interruptions. Save
-  chapters as images or as a single PDF per chapter (so individual pages do not clutter the
-  gallery) in `Download/Kazetsumi` (or the app's own folder).
-- **Library and reader**: downloaded and bookmarked manga in a filterable cover grid, chapter
-  release dates, read/unread tracking, a vertical reader for downloaded images, PDFs, and online
-  chapters, CBZ and PDF export, and long-press to select several chapters.
+- **Background downloads**: a queue with notifications, per-item retry, and configurable parallel
+  downloads (1–3) that resumes after interruptions. Save chapters as images, a single PDF
+  (Original / Balanced / Compact quality), or a single CBZ per chapter (so individual pages do not
+  clutter the gallery) in `Download/Kazetsumi` (or the app's own folder).
+- **Library and reader**: downloaded and bookmarked manga in a searchable, sortable, filterable
+  cover grid with simple categories (Reading, To translate, Completed), pull-to-refresh and
+  optional background new-chapter checks, chapter release dates, read/unread tracking, a reader
+  supporting Webtoon, Paged RTL (manga), and Paged LTR modes with zoom, brightness, keep-screen-on,
+  resume page, and Next/Previous chapter controls for local images, PDFs, CBZs, and online
+  chapters, plus single-chapter or merged-volume CBZ/PDF export.
 - **Translate**: hands a chapter to a translator app, with its title, chapter and cover.
 - **Blocked sites**: DNS-over-HTTPS for downloads, and as a fallback for pages that fail to load.
 - **Engine updates**: More, Update engine installs the newest gallery-dl from PyPI, checks its

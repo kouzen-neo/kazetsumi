@@ -166,12 +166,28 @@ private fun NavHostController.navigateToTab(route: String) =
 private fun AppNavHost(nav: NavHostController) {
     val container = appContainer()
     val back: () -> Unit = { nav.popBackStack() }
+    val openLibraryChapter: (com.kazetsumi.app.library.LibraryChapter, String) -> Unit = { chapter, mangaKey ->
+        val route =
+            when {
+                chapter.isPdf ->
+                    Routes.reader(pdfPath = chapter.pdfPath, title = chapter.label, chapterUrl = chapter.url, mangaKey = mangaKey)
+                chapter.isCbz ->
+                    Routes.reader(cbzPath = chapter.cbzPath, title = chapter.label, chapterUrl = chapter.url, mangaKey = mangaKey)
+                else ->
+                    Routes.reader(directory = chapter.directory, title = chapter.label, chapterUrl = chapter.url, mangaKey = mangaKey)
+            }
+        nav.navigate(route) {
+            if (nav.currentDestination?.route == Routes.READER) popUpTo(Routes.READER) { inclusive = true }
+        }
+    }
     val openChapterReader: (chapterUrl: String, label: String, mangaKey: String) -> Unit = { chapterUrl, label, mangaKey ->
         val local = container.library.findChapter(chapterUrl)
         val route =
             when {
                 local != null && local.isPdf ->
                     Routes.reader(pdfPath = local.pdfPath, title = label, chapterUrl = chapterUrl, mangaKey = mangaKey)
+                local != null && local.isCbz ->
+                    Routes.reader(cbzPath = local.cbzPath, title = label, chapterUrl = chapterUrl, mangaKey = mangaKey)
                 local != null && local.directory.isNotEmpty() ->
                     Routes.reader(directory = local.directory, title = label, chapterUrl = chapterUrl, mangaKey = mangaKey)
                 else -> Routes.reader(onlineUrl = chapterUrl, title = label, chapterUrl = chapterUrl, mangaKey = mangaKey)
@@ -241,20 +257,7 @@ private fun AppNavHost(nav: NavHostController) {
             LibraryDetailScreen(
                 key = entry.arguments?.getString(Routes.ARG_KEY).orEmpty(),
                 onBack = back,
-                onRead = { chapter, mangaKey ->
-                    val route =
-                        if (chapter.isPdf) {
-                            Routes.reader(pdfPath = chapter.pdfPath, title = chapter.label, chapterUrl = chapter.url, mangaKey = mangaKey)
-                        } else {
-                            Routes.reader(
-                                directory = chapter.directory,
-                                title = chapter.label,
-                                chapterUrl = chapter.url,
-                                mangaKey = mangaKey,
-                            )
-                        }
-                    nav.navigate(route)
-                },
+                onRead = openLibraryChapter,
                 onCheckNew = { nav.navigate(Routes.chapters(it)) },
                 onOpenSource = { source, id -> nav.navigate(Routes.manga(source, id)) },
             )
@@ -265,6 +268,7 @@ private fun AppNavHost(nav: NavHostController) {
                 listOf(
                     stringArg(Routes.ARG_DIR),
                     stringArg(Routes.ARG_PDF),
+                    stringArg(Routes.ARG_CBZ),
                     stringArg(Routes.ARG_URL),
                     stringArg(Routes.ARG_TITLE),
                     stringArg(Routes.ARG_CHAPTER_URL),
@@ -274,10 +278,12 @@ private fun AppNavHost(nav: NavHostController) {
             ReaderScreen(
                 directory = entry.arguments?.getString(Routes.ARG_DIR).orEmpty(),
                 pdfPath = entry.arguments?.getString(Routes.ARG_PDF).orEmpty(),
+                cbzPath = entry.arguments?.getString(Routes.ARG_CBZ).orEmpty(),
                 onlineUrl = entry.arguments?.getString(Routes.ARG_URL).orEmpty(),
                 title = entry.arguments?.getString(Routes.ARG_TITLE).orEmpty(),
                 chapterUrl = entry.arguments?.getString(Routes.ARG_CHAPTER_URL).orEmpty(),
                 mangaKey = entry.arguments?.getString(Routes.ARG_MANGA_KEY).orEmpty(),
+                onOpenChapter = openLibraryChapter,
                 onBack = back,
             )
         }

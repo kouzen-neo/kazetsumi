@@ -39,12 +39,17 @@ lain di browser bawaan, unduh chapter di latar belakang, lalu baca tanpa interne
 - **Browser bawaan untuk situs lain**: tombol Download muncul di setiap halaman yang didukung
   gallery-dl. Ada tab, saran alamat untuk situs yang didukung, halaman awal berisi situs manga
   populer, dan pemblokir iklan dengan daftar filter AdGuard (diunduh saat aplikasi berjalan).
-- **Unduhan di latar belakang**: antrean dengan notifikasi yang melanjutkan unduhan setelah
-  terputus. Bisa disimpan sebagai kumpulan gambar atau satu file PDF per chapter (agar halaman
-  tidak memenuhi galeri) di `Download/Kazetsumi` (atau folder milik aplikasi).
-- **Library dan pembaca**: manga yang diunduh dan di-bookmark dalam grid sampul dengan filter,
-  tanggal rilis chapter, penanda sudah/belum dibaca, pembaca vertikal untuk gambar lokal, PDF,
-  dan chapter online, ekspor CBZ dan PDF, serta tekan lama untuk memilih beberapa chapter.
+- **Unduhan di latar belakang**: antrean dengan notifikasi, tombol coba ulang (Retry) per item,
+  dan pilihan jumlah unduhan paralel (1–3) yang melanjutkan unduhan setelah terputus. Bisa disimpan
+  sebagai kumpulan gambar, satu file PDF (kualitas Original / Balanced / Compact), atau satu file
+  CBZ per chapter (agar halaman tidak memenuhi galeri) di `Download/Kazetsumi` (atau folder milik
+  aplikasi).
+- **Library dan pembaca**: manga yang diunduh dan di-bookmark dalam grid sampul dengan pencarian,
+  pengurutan, filter, kategori (Reading, To translate, Completed), pull-to-refresh dan cek chapter
+  baru otomatis di latar belakang, tanggal rilis chapter, penanda sudah/belum dibaca, pembaca
+  dengan mode Webtoon, Paged RTL (manga), dan Paged LTR lengkap dengan zoom, brightness,
+  keep-screen-on, lanjut halaman terakhir, serta navigasi chapter sebelumnya/berikutnya untuk
+  gambar lokal, PDF, CBZ, dan chapter online, plus ekspor CBZ/PDF per chapter maupun gabung volume.
 - **Translate**: mengirim chapter ke aplikasi penerjemah, lengkap dengan judul, chapter, dan
   sampulnya.
 - **Situs yang diblokir**: DNS-over-HTTPS untuk unduhan, dan sebagai cadangan untuk halaman yang

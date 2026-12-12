@@ -13,6 +13,7 @@ import com.kazetsumi.app.engine.ErrorKind
 import com.kazetsumi.app.library.ChapterFiles
 import com.kazetsumi.app.library.LibraryChapter
 import com.kazetsumi.app.library.MangaRef
+import com.kazetsumi.app.library.PdfQuality
 import com.kazetsumi.app.settings.Settings
 import java.io.IOException
 
@@ -25,6 +26,7 @@ class DownloadWorker(
         val container = (applicationContext as KazetsumiApplication).container
         val url = inputData.getString(DownloadKeys.URL) ?: return Result.failure()
         val chapterLabel = inputData.getString(DownloadKeys.CHAPTER_LABEL).orEmpty()
+        val language = inputData.getString(DownloadKeys.CHAPTER_LANGUAGE).orEmpty()
         val sourceId = inputData.getString(DownloadKeys.MANGA_SOURCE_ID).orEmpty()
         val manga =
             MangaRef(
@@ -34,7 +36,7 @@ class DownloadWorker(
                 url = inputData.getString(DownloadKeys.MANGA_URL).orEmpty(),
                 coverUrl = inputData.getString(DownloadKeys.MANGA_COVER),
             )
-        val title = DownloadRequest(url, chapterLabel, manga, sourceId).title
+        val title = DownloadRequest(url, chapterLabel, manga, sourceId, language).title
         val notifier = container.notifier
 
         setForeground(notifier.progress(id, title, 0, 0))
@@ -42,11 +44,12 @@ class DownloadWorker(
         val public = container.settings.saveToDownloads.value
         val root = DownloadPaths.root(applicationContext, public)
         val shared = DownloadPaths.isShared(root)
-        val asPdf = container.settings.downloadFormat.value == Settings.FORMAT_PDF
-        // PDF downloads stage images in private cache so individual pages never enter MediaStore/Gallery.
-        val staging = if (asPdf) DownloadPaths.stagingDir(applicationContext, id.toString()) else null
+        val format = container.settings.downloadFormat.value
+        val isSingleFile = format == Settings.FORMAT_PDF || format == Settings.FORMAT_CBZ
+        // PDF and CBZ downloads stage images in private cache so individual pages never enter the gallery.
+        val staging = if (isSingleFile) DownloadPaths.stagingDir(applicationContext, id.toString()) else null
         val dest = staging?.apply { mkdirs() } ?: root
-        val archive = if (asPdf) null else DownloadPaths.archive(applicationContext, public)
+        val archive = if (isSingleFile) null else DownloadPaths.archive(applicationContext, public)
 
         var pages = 0
         var directory = ""
@@ -60,14 +63,13 @@ class DownloadWorker(
                     destination = dest,
                     archive = archive,
                     options = container.engineOptions(),
-                    sharedStorage = shared && !asPdf,
+                    sharedStorage = shared && !isSingleFile,
                 ).collect { event ->
                     when (event) {
                         is EngineEvent.Directory -> directory = event.path
                         is EngineEvent.Page -> {
                             if (event.ok) pages++
-                            // Index image pages as they land only when saving images to shared storage.
-                            if (shared && !asPdf && event.path.isNotEmpty()) {
+                            if (shared && !isSingleFile && event.path.isNotEmpty()) {
                                 MediaIndex.scan(applicationContext, listOf(event.path))
                             }
                             val now = SystemClock.elapsedRealtime()
@@ -89,36 +91,75 @@ class DownloadWorker(
 
             if (failure == null && manga.key.isNotEmpty()) {
                 val pageCount = maxOf(pages, savedFiles.size)
-                if (asPdf) {
-                    val pdfTarget = DownloadPaths.pdfTarget(root, manga.site, manga.title, chapterLabel)
-                    try {
-                        ChapterFiles.exportPdf(directory, pdfTarget)
-                        if (shared) MediaIndex.scan(applicationContext, listOf(pdfTarget.path))
+                val now = System.currentTimeMillis()
+                when (format) {
+                    Settings.FORMAT_PDF -> {
+                        val pdfTarget = DownloadPaths.pdfTarget(root, manga.site, manga.title, chapterLabel)
+                        val quality = PdfQuality.fromSetting(container.settings.pdfQuality.value)
+                        try {
+                            ChapterFiles.exportPdf(directory, pdfTarget, quality)
+                            if (shared) MediaIndex.scan(applicationContext, listOf(pdfTarget.path))
+                            container.library.recordChapter(
+                                ref = manga,
+                                chapter =
+                                    LibraryChapter(
+                                        url = url,
+                                        label = chapterLabel,
+                                        directory = pdfTarget.parent.orEmpty(),
+                                        pages = pageCount,
+                                        downloadedAt = now,
+                                        pdfPath = pdfTarget.path,
+                                        language = language,
+                                    ),
+                                sourceId = sourceId,
+                            )
+                            pages = pageCount
+                        } catch (e: IOException) {
+                            Log.w(TAG, "PDF build failed for $title", e)
+                            failure = EngineFailure(ErrorKind.ENGINE, e.message ?: "Could not create PDF")
+                        }
+                    }
+                    Settings.FORMAT_CBZ -> {
+                        val cbzTarget = DownloadPaths.cbzTarget(root, manga.site, manga.title, chapterLabel)
+                        try {
+                            ChapterFiles.exportCbz(directory, cbzTarget)
+                            if (shared) MediaIndex.scan(applicationContext, listOf(cbzTarget.path))
+                            container.library.recordChapter(
+                                ref = manga,
+                                chapter =
+                                    LibraryChapter(
+                                        url = url,
+                                        label = chapterLabel,
+                                        directory = cbzTarget.parent.orEmpty(),
+                                        pages = pageCount,
+                                        downloadedAt = now,
+                                        cbzPath = cbzTarget.path,
+                                        language = language,
+                                    ),
+                                sourceId = sourceId,
+                            )
+                            pages = pageCount
+                        } catch (e: IOException) {
+                            Log.w(TAG, "CBZ build failed for $title", e)
+                            failure = EngineFailure(ErrorKind.ENGINE, e.message ?: "Could not create CBZ")
+                        }
+                    }
+                    else -> {
                         container.library.recordChapter(
                             ref = manga,
                             chapter =
                                 LibraryChapter(
                                     url = url,
                                     label = chapterLabel,
-                                    directory = pdfTarget.parent.orEmpty(),
+                                    directory = directory,
                                     pages = pageCount,
-                                    downloadedAt = System.currentTimeMillis(),
-                                    pdfPath = pdfTarget.path,
+                                    downloadedAt = now,
+                                    language = language,
                                 ),
                             sourceId = sourceId,
                         )
                         pages = pageCount
-                    } catch (e: IOException) {
-                        Log.w(TAG, "PDF build failed for $title", e)
-                        failure = EngineFailure(ErrorKind.ENGINE, e.message ?: "Could not create PDF")
                     }
-                } else {
-                    container.library.recordChapter(
-                        ref = manga,
-                        chapter = LibraryChapter(url, chapterLabel, directory, pageCount, System.currentTimeMillis()),
-                        sourceId = sourceId,
-                    )
-                    pages = pageCount
                 }
             }
         } finally {
@@ -128,8 +169,6 @@ class DownloadWorker(
         }
 
         notifier.result(id, title, pages, failure)
-        // Success even when the engine failed, so the next chapter in the queue still runs;
-        // the cause travels in the output data.
         return Result.success(
             workDataOf(
                 DownloadKeys.PAGES_DONE to pages,

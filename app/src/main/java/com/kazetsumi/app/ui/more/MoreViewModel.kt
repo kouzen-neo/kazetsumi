@@ -3,6 +3,7 @@ package com.kazetsumi.app.ui.more
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kazetsumi.app.AppContainer
+import com.kazetsumi.app.engine.AppUpdateResult
 import com.kazetsumi.app.engine.EngineUpdateResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +23,8 @@ data class MoreState(
     val updating: Boolean = false,
     val updateResult: EngineUpdateResult? = null,
     val engineError: String? = null,
+    val checkingAppUpdate: Boolean = false,
+    val appUpdateResult: AppUpdateResult? = null,
 )
 
 class MoreViewModel(
@@ -59,6 +62,14 @@ class MoreViewModel(
         container.updater.removeUpdate()
         _state.update { it.copy(updateResult = null) }
         refresh()
+    }
+
+    fun checkAppUpdate() {
+        _state.update { it.copy(checkingAppUpdate = true, appUpdateResult = null) }
+        viewModelScope.launch {
+            val result = container.appUpdater.check()
+            _state.update { it.copy(checkingAppUpdate = false, appUpdateResult = result) }
+        }
     }
 
     fun clearCookies() = container.cookies.clear()

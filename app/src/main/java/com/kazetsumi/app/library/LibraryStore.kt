@@ -39,8 +39,14 @@ data class LibraryChapter(
     val downloadedAt: Long = 0,
     /** Non-empty when the chapter was downloaded directly as a single PDF file. */
     val pdfPath: String = "",
+    /** Non-empty when the chapter was downloaded directly as a single CBZ file. */
+    val cbzPath: String = "",
+    /** ISO language code when known (for example "ja", "en", "ko", "zh"). */
+    val language: String = "",
 ) {
     val isPdf get() = pdfPath.isNotEmpty()
+    val isCbz get() = cbzPath.isNotEmpty()
+    val singleFilePath get() = pdfPath.ifEmpty { cbzPath }
 }
 
 data class LibraryManga(
@@ -57,6 +63,12 @@ data class LibraryManga(
     val readChapters: Set<String> = emptySet(),
     val lastReadChapterUrl: String = "",
     val lastReadPage: Int = 0,
+    /** Optional user category: "", "READING", "TO_TRANSLATE", or "COMPLETED". */
+    val category: String = "",
+    /** Chapters discovered since the user last checked this manga. */
+    val newChaptersCount: Int = 0,
+    /** Chapter URLs already seen during previous update checks. */
+    val knownChapterUrls: Set<String> = emptySet(),
 )
 
 private data class LibraryFile(
@@ -87,6 +99,14 @@ class LibraryStore(
     fun findChapter(chapterUrl: String): LibraryChapter? =
         _manga.value.firstNotNullOfOrNull { manga -> manga.chapters.firstOrNull { it.url == chapterUrl } }
 
+    fun lastReadPageFor(
+        mangaKey: String,
+        chapterUrl: String,
+    ): Int {
+        val entry = find(mangaKey) ?: return 0
+        return if (entry.lastReadChapterUrl == chapterUrl) entry.lastReadPage else 0
+    }
+
     suspend fun recordChapter(
         ref: MangaRef,
         chapter: LibraryChapter,
@@ -108,6 +128,9 @@ class LibraryStore(
                 readChapters = existing?.readChapters.orEmpty(),
                 lastReadChapterUrl = existing?.lastReadChapterUrl.orEmpty(),
                 lastReadPage = existing?.lastReadPage ?: 0,
+                category = existing?.category.orEmpty(),
+                newChaptersCount = existing?.newChaptersCount ?: 0,
+                knownChapterUrls = existing?.knownChapterUrls.orEmpty() + chapter.url,
             )
         (listOf(entry) + list.filterNot { it.key == ref.key }) to read
     }
@@ -157,6 +180,34 @@ class LibraryStore(
         return nowBookmarked
     }
 
+    /** Assigns a category tag ("", "READING", "TO_TRANSLATE", "COMPLETED") to a Library entry. */
+    suspend fun setCategory(
+        key: String,
+        category: String,
+    ) = update { list, read ->
+        list.map { if (it.key == key) it.copy(category = category) else it } to read
+    }
+
+    /** Saves the current page position for resume-reading without marking the chapter finished yet. */
+    suspend fun saveReadPage(
+        chapterUrl: String,
+        mangaKey: String,
+        page: Int,
+    ) {
+        if (chapterUrl.isEmpty() || mangaKey.isEmpty()) return
+        update { list, read ->
+            val nextList =
+                list.map { manga ->
+                    if (manga.key != mangaKey) {
+                        manga
+                    } else {
+                        manga.copy(lastReadChapterUrl = chapterUrl, lastReadPage = page.coerceAtLeast(0))
+                    }
+                }
+            nextList to read
+        }
+    }
+
     /** Records a chapter as read and updates the manga's last-read position when in Library. */
     suspend fun markChapterRead(
         chapterUrl: String,
@@ -175,7 +226,7 @@ class LibraryStore(
                         manga.copy(
                             readChapters = manga.readChapters + chapterUrl,
                             lastReadChapterUrl = chapterUrl,
-                            lastReadPage = page,
+                            lastReadPage = page.coerceAtLeast(0),
                         )
                     }
                 }
@@ -208,6 +259,43 @@ class LibraryStore(
         }
         return nowRead
     }
+
+    /**
+     * Compares [latestChapterUrls] against what was previously known for [key].
+     * The first check seeds the baseline without inflating the badge; subsequent checks count new chapters.
+     */
+    suspend fun recordChapterScan(
+        key: String,
+        latestChapterUrls: Set<String>,
+    ): Int {
+        var added = 0
+        update { list, read ->
+            val next =
+                list.map { manga ->
+                    if (manga.key != key) return@map manga
+                    val baseline = manga.knownChapterUrls + manga.chapters.map { it.url } + manga.readChapters
+                    if (baseline.isEmpty()) {
+                        manga.copy(knownChapterUrls = latestChapterUrls)
+                    } else {
+                        val fresh = latestChapterUrls - baseline
+                        added = fresh.size
+                        manga.copy(
+                            knownChapterUrls = baseline + latestChapterUrls,
+                            newChaptersCount = manga.newChaptersCount + fresh.size,
+                            updatedAt = if (fresh.isNotEmpty()) System.currentTimeMillis() else manga.updatedAt,
+                        )
+                    }
+                }
+            next to read
+        }
+        return added
+    }
+
+    /** Clears the "new chapters" badge once the user opens the manga's chapter list. */
+    suspend fun clearNewChapters(key: String) =
+        update { list, read ->
+            list.map { if (it.key == key && it.newChaptersCount > 0) it.copy(newChaptersCount = 0) else it } to read
+        }
 
     /**
      * Removes the chapter from the Library but keeps its files, so the removal can be undone.
@@ -264,22 +352,23 @@ class LibraryStore(
             (listOf(merged) + list.filterNot { it.key == manga.key }).sortedByDescending { it.updatedAt } to read
         }
 
-    /** Deletes files of removed chapters (image folders or single PDF files) that no Library entry uses any more. */
+    /** Deletes files of removed chapters (image folders, PDFs, or CBZs) that no Library entry uses any more. */
     suspend fun purgeChapters(chapters: List<LibraryChapter>) =
         mutex.withLock {
             val activeChapters = _manga.value.flatMap { it.chapters }
-            val dirsInUse = activeChapters.filterNot { it.isPdf }.map { it.directory }.toSet()
-            val pdfsInUse = activeChapters.filter { it.isPdf }.map { it.pdfPath }.toSet()
+            val dirsInUse = activeChapters.filter { it.singleFilePath.isEmpty() }.map { it.directory }.toSet()
+            val filesInUse = activeChapters.mapNotNull { it.singleFilePath.takeIf(String::isNotEmpty) }.toSet()
             withContext(Dispatchers.IO) {
                 chapters.forEach { chapter ->
-                    if (chapter.isPdf) {
-                        if (chapter.pdfPath !in pdfsInUse) {
-                            val pdfFile = File(chapter.pdfPath)
-                            if (pdfFile.exists() && !pdfFile.delete()) {
-                                Log.w(TAG, "Could not delete ${chapter.pdfPath}")
+                    val singlePath = chapter.singleFilePath
+                    if (singlePath.isNotEmpty()) {
+                        if (singlePath !in filesInUse) {
+                            val singleFile = File(singlePath)
+                            if (singleFile.exists() && !singleFile.delete()) {
+                                Log.w(TAG, "Could not delete $singlePath")
                             }
-                            MediaIndex.scan(appContext, listOf(chapter.pdfPath))
-                            val parent = pdfFile.parentFile
+                            MediaIndex.scan(appContext, listOf(singlePath))
+                            val parent = singleFile.parentFile
                             if (parent != null && parent.isDirectory && parent.listFiles().isNullOrEmpty()) {
                                 parent.delete()
                             }
@@ -295,7 +384,6 @@ class LibraryStore(
                         if (dir.exists() && !dir.deleteRecursively()) {
                             Log.w(TAG, "Could not delete ${chapter.directory} completely")
                         }
-                        // Scanning the deleted paths drops them from file pickers and galleries.
                         MediaIndex.scan(appContext, files)
                     }
                 }
@@ -339,6 +427,11 @@ class LibraryStore(
 
     companion object {
         const val FORMAT_VERSION = 1
+        const val CATEGORY_NONE = ""
+        const val CATEGORY_READING = "READING"
+        const val CATEGORY_TO_TRANSLATE = "TO_TRANSLATE"
+        const val CATEGORY_COMPLETED = "COMPLETED"
+        val CATEGORIES = listOf(CATEGORY_NONE, CATEGORY_READING, CATEGORY_TO_TRANSLATE, CATEGORY_COMPLETED)
         private const val TAG = "LibraryStore"
         private const val FILE_NAME = "library.json"
     }
