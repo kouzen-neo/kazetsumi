@@ -15,7 +15,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 
-/** Identifies a manga across downloads: [key] is "<site>:<url>". */
+/** Identifies a manga across downloads and bookmarks: [key] is "<site>:<url>". */
 data class MangaRef(
     val key: String,
     val title: String,
@@ -37,7 +37,11 @@ data class LibraryChapter(
     val directory: String = "",
     val pages: Int = 0,
     val downloadedAt: Long = 0,
-)
+    /** Non-empty when the chapter was downloaded directly as a single PDF file. */
+    val pdfPath: String = "",
+) {
+    val isPdf get() = pdfPath.isNotEmpty()
+}
 
 data class LibraryManga(
     val key: String = "",
@@ -47,15 +51,22 @@ data class LibraryManga(
     val coverUrl: String? = null,
     val chapters: List<LibraryChapter> = emptyList(),
     val updatedAt: Long = 0,
+    val bookmarked: Boolean = false,
+    /** Source-specific manga id when added from Browse, so Library can open the native detail screen. */
+    val sourceId: String = "",
+    val readChapters: Set<String> = emptySet(),
+    val lastReadChapterUrl: String = "",
+    val lastReadPage: Int = 0,
 )
 
 private data class LibraryFile(
     val version: Int = LibraryStore.FORMAT_VERSION,
     val manga: List<LibraryManga> = emptyList(),
+    val readUrls: Set<String> = emptySet(),
 )
 
 /**
- * The Library: manga with downloaded chapters, kept in files/library.json.
+ * The Library: downloaded and bookmarked manga plus read history, kept in files/library.json.
  * Small enough for a JSON file; written atomically through a temporary file.
  */
 class LibraryStore(
@@ -65,15 +76,22 @@ class LibraryStore(
     private val file = File(context.filesDir, FILE_NAME)
     private val gson = Gson()
     private val mutex = Mutex()
-    private val _manga = MutableStateFlow(load())
+    private val initial = load()
+    private val _manga = MutableStateFlow(initial.manga)
     val manga: StateFlow<List<LibraryManga>> = _manga.asStateFlow()
+    private val _readUrls = MutableStateFlow(initial.readUrls)
+    val readUrls: StateFlow<Set<String>> = _readUrls.asStateFlow()
 
     fun find(key: String): LibraryManga? = _manga.value.firstOrNull { it.key == key }
+
+    fun findChapter(chapterUrl: String): LibraryChapter? =
+        _manga.value.firstNotNullOfOrNull { manga -> manga.chapters.firstOrNull { it.url == chapterUrl } }
 
     suspend fun recordChapter(
         ref: MangaRef,
         chapter: LibraryChapter,
-    ) = update { list ->
+        sourceId: String = "",
+    ) = update { list, read ->
         val existing = list.firstOrNull { it.key == ref.key }
         val chapters = (existing?.chapters.orEmpty().filterNot { it.url == chapter.url } + chapter).sortedByDescending { it.downloadedAt }
         val entry =
@@ -85,14 +103,116 @@ class LibraryStore(
                 coverUrl = ref.coverUrl ?: existing?.coverUrl,
                 chapters = chapters,
                 updatedAt = chapter.downloadedAt,
+                bookmarked = existing?.bookmarked ?: false,
+                sourceId = sourceId.ifEmpty { existing?.sourceId.orEmpty() },
+                readChapters = existing?.readChapters.orEmpty(),
+                lastReadChapterUrl = existing?.lastReadChapterUrl.orEmpty(),
+                lastReadPage = existing?.lastReadPage ?: 0,
             )
-        listOf(entry) + list.filterNot { it.key == ref.key }
+        (listOf(entry) + list.filterNot { it.key == ref.key }) to read
+    }
+
+    /** Toggles bookmark status for [ref] and returns the new bookmarked state. */
+    suspend fun toggleBookmark(
+        ref: MangaRef,
+        sourceId: String = "",
+    ): Boolean {
+        var nowBookmarked = false
+        val now = System.currentTimeMillis()
+        update { list, read ->
+            val existing = list.firstOrNull { it.key == ref.key }
+            val next =
+                if (existing == null) {
+                    nowBookmarked = true
+                    listOf(
+                        LibraryManga(
+                            key = ref.key,
+                            title = ref.title,
+                            site = ref.site,
+                            url = ref.url,
+                            coverUrl = ref.coverUrl,
+                            updatedAt = now,
+                            bookmarked = true,
+                            sourceId = sourceId,
+                        ),
+                    ) + list
+                } else {
+                    nowBookmarked = !existing.bookmarked
+                    if (!nowBookmarked && existing.chapters.isEmpty()) {
+                        list.filterNot { it.key == ref.key }
+                    } else {
+                        val updated =
+                            existing.copy(
+                                title = ref.title.ifEmpty { existing.title },
+                                coverUrl = ref.coverUrl ?: existing.coverUrl,
+                                sourceId = sourceId.ifEmpty { existing.sourceId },
+                                bookmarked = nowBookmarked,
+                                updatedAt = if (nowBookmarked) now else existing.updatedAt,
+                            )
+                        list.map { if (it.key == ref.key) updated else it }
+                    }
+                }
+            next to read
+        }
+        return nowBookmarked
+    }
+
+    /** Records a chapter as read and updates the manga's last-read position when in Library. */
+    suspend fun markChapterRead(
+        chapterUrl: String,
+        mangaKey: String = "",
+        page: Int = 0,
+    ) {
+        if (chapterUrl.isEmpty()) return
+        update { list, read ->
+            val nextRead = read + chapterUrl
+            val nextList =
+                list.map { manga ->
+                    val matches = manga.key == mangaKey || manga.chapters.any { it.url == chapterUrl }
+                    if (!matches) {
+                        manga
+                    } else {
+                        manga.copy(
+                            readChapters = manga.readChapters + chapterUrl,
+                            lastReadChapterUrl = chapterUrl,
+                            lastReadPage = page,
+                        )
+                    }
+                }
+            nextList to nextRead
+        }
+    }
+
+    /** Flips a chapter between read and unread. */
+    suspend fun toggleChapterRead(
+        chapterUrl: String,
+        mangaKey: String = "",
+    ): Boolean {
+        if (chapterUrl.isEmpty()) return false
+        var nowRead = false
+        update { list, read ->
+            val already = chapterUrl in read || list.any { it.key == mangaKey && chapterUrl in it.readChapters }
+            nowRead = !already
+            val nextRead = if (nowRead) read + chapterUrl else read - chapterUrl
+            val nextList =
+                list.map { manga ->
+                    val matches = manga.key == mangaKey || manga.chapters.any { it.url == chapterUrl }
+                    if (!matches) {
+                        manga
+                    } else {
+                        val updatedSet = if (nowRead) manga.readChapters + chapterUrl else manga.readChapters - chapterUrl
+                        manga.copy(readChapters = updatedSet)
+                    }
+                }
+            nextList to nextRead
+        }
+        return nowRead
     }
 
     /**
      * Removes the chapter from the Library but keeps its files, so the removal can be undone.
      * Returns the manga as it was before, or null if the chapter was not there.
-     * Call [purge] with the chapter folder once the removal is final.
+     * Call [purgeChapters] once the removal is final.
      */
     suspend fun removeChapter(
         key: String,
@@ -105,13 +225,15 @@ class LibraryStore(
         chapterUrls: Set<String>,
     ): LibraryManga? {
         var before: LibraryManga? = null
-        update { list ->
-            list.mapNotNull { manga ->
-                if (manga.key != key || manga.chapters.none { it.url in chapterUrls }) return@mapNotNull manga
-                before = manga
-                val rest = manga.chapters.filterNot { it.url in chapterUrls }
-                if (rest.isEmpty()) null else manga.copy(chapters = rest)
-            }
+        update { list, read ->
+            val next =
+                list.mapNotNull { manga ->
+                    if (manga.key != key || manga.chapters.none { it.url in chapterUrls }) return@mapNotNull manga
+                    before = manga
+                    val rest = manga.chapters.filterNot { it.url in chapterUrls }
+                    if (rest.isEmpty() && !manga.bookmarked) null else manga.copy(chapters = rest)
+                }
+            next to read
         }
         return before
     }
@@ -119,67 +241,99 @@ class LibraryStore(
     /** Removes the manga from the Library but keeps its files; see [removeChapter]. */
     suspend fun removeManga(key: String): LibraryManga? {
         var before: LibraryManga? = null
-        update { list ->
+        update { list, read ->
             before = list.firstOrNull { it.key == key }
-            list.filterNot { it.key == key }
+            list.filterNot { it.key == key } to read
         }
         return before
     }
 
     /** Puts back a manga returned by [removeManga] or [removeChapter], keeping newer chapters. */
     suspend fun restore(manga: LibraryManga) =
-        update { list ->
+        update { list, read ->
             val current = list.firstOrNull { it.key == manga.key }
             val chapters =
                 (current?.chapters.orEmpty() + manga.chapters.filter { old -> current?.chapters.orEmpty().none { it.url == old.url } })
                     .sortedByDescending { it.downloadedAt }
-            val merged = (current ?: manga).copy(chapters = chapters, updatedAt = maxOf(manga.updatedAt, current?.updatedAt ?: 0))
-            (listOf(merged) + list.filterNot { it.key == manga.key }).sortedByDescending { it.updatedAt }
+            val merged =
+                (current ?: manga).copy(
+                    chapters = chapters,
+                    bookmarked = manga.bookmarked || (current?.bookmarked == true),
+                    updatedAt = maxOf(manga.updatedAt, current?.updatedAt ?: 0),
+                )
+            (listOf(merged) + list.filterNot { it.key == manga.key }).sortedByDescending { it.updatedAt } to read
         }
 
-    /** Deletes chapter folders that no Library entry uses any more (one may have been downloaded again). */
-    suspend fun purge(directories: List<String>) =
+    /** Deletes files of removed chapters (image folders or single PDF files) that no Library entry uses any more. */
+    suspend fun purgeChapters(chapters: List<LibraryChapter>) =
         mutex.withLock {
-            val inUse = _manga.value.flatMap { manga -> manga.chapters.map { it.directory } }.toSet()
+            val activeChapters = _manga.value.flatMap { it.chapters }
+            val dirsInUse = activeChapters.filterNot { it.isPdf }.map { it.directory }.toSet()
+            val pdfsInUse = activeChapters.filter { it.isPdf }.map { it.pdfPath }.toSet()
             withContext(Dispatchers.IO) {
-                directories.filterNot { it in inUse }.forEach { dir ->
-                    val files =
-                        File(dir)
-                            .walkTopDown()
-                            .filter { it.isFile }
-                            .map { it.path }
-                            .toList()
-                    if (!File(dir).deleteRecursively()) Log.w(TAG, "Could not delete $dir completely")
-                    // Scanning the deleted paths drops them from file pickers and galleries.
-                    MediaIndex.scan(appContext, files)
+                chapters.forEach { chapter ->
+                    if (chapter.isPdf) {
+                        if (chapter.pdfPath !in pdfsInUse) {
+                            val pdfFile = File(chapter.pdfPath)
+                            if (pdfFile.exists() && !pdfFile.delete()) {
+                                Log.w(TAG, "Could not delete ${chapter.pdfPath}")
+                            }
+                            MediaIndex.scan(appContext, listOf(chapter.pdfPath))
+                            val parent = pdfFile.parentFile
+                            if (parent != null && parent.isDirectory && parent.listFiles().isNullOrEmpty()) {
+                                parent.delete()
+                            }
+                        }
+                    } else if (chapter.directory.isNotEmpty() && chapter.directory !in dirsInUse) {
+                        val dir = File(chapter.directory)
+                        val files =
+                            dir
+                                .walkTopDown()
+                                .filter { it.isFile }
+                                .map { it.path }
+                                .toList()
+                        if (dir.exists() && !dir.deleteRecursively()) {
+                            Log.w(TAG, "Could not delete ${chapter.directory} completely")
+                        }
+                        // Scanning the deleted paths drops them from file pickers and galleries.
+                        MediaIndex.scan(appContext, files)
+                    }
                 }
             }
         }
 
-    private suspend fun update(change: (List<LibraryManga>) -> List<LibraryManga>) =
+    private suspend fun update(change: (List<LibraryManga>, Set<String>) -> Pair<List<LibraryManga>, Set<String>>) =
         mutex.withLock {
-            // Changes may delete chapter folders, so they run on the IO dispatcher too.
-            val next = withContext(Dispatchers.IO) { change(_manga.value).also { save(it) } }
-            _manga.value = next
+            val (nextManga, nextRead) =
+                withContext(Dispatchers.IO) {
+                    change(_manga.value, _readUrls.value).also { (m, r) -> save(m, r) }
+                }
+            _manga.value = nextManga
+            _readUrls.value = nextRead
         }
 
-    private fun load(): List<LibraryManga> {
-        if (!file.exists()) return emptyList()
+    private fun load(): LibraryFile {
+        if (!file.exists()) return LibraryFile()
         return try {
-            gson.fromJson(file.readText(), LibraryFile::class.java)?.manga.orEmpty()
+            val parsed = gson.fromJson(file.readText(), LibraryFile::class.java) ?: LibraryFile()
+            val mergedRead = parsed.readUrls + parsed.manga.flatMap { it.readChapters }
+            parsed.copy(readUrls = mergedRead)
         } catch (e: JsonParseException) {
             Log.e(TAG, "Library file is damaged; keeping a copy and starting empty", e)
             file.copyTo(File(file.path + ".damaged"), overwrite = true)
-            emptyList()
+            LibraryFile()
         } catch (e: IOException) {
             Log.e(TAG, "Could not read the library", e)
-            emptyList()
+            LibraryFile()
         }
     }
 
-    private fun save(list: List<LibraryManga>) {
+    private fun save(
+        list: List<LibraryManga>,
+        readUrls: Set<String>,
+    ) {
         val temp = File(file.path + ".tmp")
-        temp.writeText(gson.toJson(LibraryFile(manga = list)))
+        temp.writeText(gson.toJson(LibraryFile(manga = list, readUrls = readUrls)))
         if (!temp.renameTo(file)) throw IOException("Could not save the library")
     }
 

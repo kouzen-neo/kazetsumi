@@ -164,7 +164,20 @@ private fun NavHostController.navigateToTab(route: String) =
 
 @Composable
 private fun AppNavHost(nav: NavHostController) {
+    val container = appContainer()
     val back: () -> Unit = { nav.popBackStack() }
+    val openChapterReader: (chapterUrl: String, label: String, mangaKey: String) -> Unit = { chapterUrl, label, mangaKey ->
+        val local = container.library.findChapter(chapterUrl)
+        val route =
+            when {
+                local != null && local.isPdf ->
+                    Routes.reader(pdfPath = local.pdfPath, title = label, chapterUrl = chapterUrl, mangaKey = mangaKey)
+                local != null && local.directory.isNotEmpty() ->
+                    Routes.reader(directory = local.directory, title = label, chapterUrl = chapterUrl, mangaKey = mangaKey)
+                else -> Routes.reader(onlineUrl = chapterUrl, title = label, chapterUrl = chapterUrl, mangaKey = mangaKey)
+            }
+        nav.navigate(route)
+    }
     NavHost(nav, startDestination = Routes.LIBRARY) {
         composable(Routes.LIBRARY) {
             LibraryScreen(
@@ -203,10 +216,15 @@ private fun AppNavHost(nav: NavHostController) {
                 id = entry.arguments?.getString(Routes.ARG_ID).orEmpty(),
                 onBack = back,
                 onOpenBrowser = { nav.navigate(Routes.browser(it)) },
+                onReadChapter = openChapterReader,
             )
         }
         composable(Routes.CHAPTERS, arguments = listOf(stringArg(Routes.ARG_URL))) { entry ->
-            ChaptersScreen(url = entry.arguments?.getString(Routes.ARG_URL).orEmpty(), onBack = back)
+            ChaptersScreen(
+                url = entry.arguments?.getString(Routes.ARG_URL).orEmpty(),
+                onBack = back,
+                onReadChapter = openChapterReader,
+            )
         }
         composable(Routes.BROWSER, arguments = listOf(stringArg(Routes.ARG_URL))) { entry ->
             val picked by entry.savedStateHandle.getStateFlow(Routes.PICKED_URL, "").collectAsStateWithLifecycle()
@@ -223,12 +241,45 @@ private fun AppNavHost(nav: NavHostController) {
             LibraryDetailScreen(
                 key = entry.arguments?.getString(Routes.ARG_KEY).orEmpty(),
                 onBack = back,
-                onRead = { nav.navigate(Routes.reader(it)) },
+                onRead = { chapter, mangaKey ->
+                    val route =
+                        if (chapter.isPdf) {
+                            Routes.reader(pdfPath = chapter.pdfPath, title = chapter.label, chapterUrl = chapter.url, mangaKey = mangaKey)
+                        } else {
+                            Routes.reader(
+                                directory = chapter.directory,
+                                title = chapter.label,
+                                chapterUrl = chapter.url,
+                                mangaKey = mangaKey,
+                            )
+                        }
+                    nav.navigate(route)
+                },
                 onCheckNew = { nav.navigate(Routes.chapters(it)) },
+                onOpenSource = { source, id -> nav.navigate(Routes.manga(source, id)) },
             )
         }
-        composable(Routes.READER, arguments = listOf(stringArg(Routes.ARG_DIR))) { entry ->
-            ReaderScreen(directory = entry.arguments?.getString(Routes.ARG_DIR).orEmpty(), onBack = back)
+        composable(
+            Routes.READER,
+            arguments =
+                listOf(
+                    stringArg(Routes.ARG_DIR),
+                    stringArg(Routes.ARG_PDF),
+                    stringArg(Routes.ARG_URL),
+                    stringArg(Routes.ARG_TITLE),
+                    stringArg(Routes.ARG_CHAPTER_URL),
+                    stringArg(Routes.ARG_MANGA_KEY),
+                ),
+        ) { entry ->
+            ReaderScreen(
+                directory = entry.arguments?.getString(Routes.ARG_DIR).orEmpty(),
+                pdfPath = entry.arguments?.getString(Routes.ARG_PDF).orEmpty(),
+                onlineUrl = entry.arguments?.getString(Routes.ARG_URL).orEmpty(),
+                title = entry.arguments?.getString(Routes.ARG_TITLE).orEmpty(),
+                chapterUrl = entry.arguments?.getString(Routes.ARG_CHAPTER_URL).orEmpty(),
+                mangaKey = entry.arguments?.getString(Routes.ARG_MANGA_KEY).orEmpty(),
+                onBack = back,
+            )
         }
     }
 }

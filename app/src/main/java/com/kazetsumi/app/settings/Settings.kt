@@ -25,6 +25,10 @@ class Settings(
     /** Save chapters to the shared Download/Kazetsumi folder instead of the app's own folder. */
     val saveToDownloads = BooleanSetting(prefs, "save_to_downloads", default = true)
 
+    /** "IMAGES" saves one file per page; "PDF" packs each chapter into a single PDF file. */
+    val downloadFormat =
+        StringSetting(prefs, "download_format", default = FORMAT_IMAGES, allowed = setOf(FORMAT_IMAGES, FORMAT_PDF))
+
     /**
      * The in-app browser retries sites that fail to load through DNS-over-HTTPS. Sites that
      * load normally (or through a VPN) are never rerouted.
@@ -54,6 +58,8 @@ class Settings(
 
         /** MangaDex codes offered for chapters: every language, English, Japanese, Korean, Chinese. */
         val CHAPTER_LANGUAGES = listOf("", "en", "ja", "ko", "zh")
+        const val FORMAT_IMAGES = "IMAGES"
+        const val FORMAT_PDF = "PDF"
     }
 }
 

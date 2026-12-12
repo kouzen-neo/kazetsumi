@@ -3,6 +3,7 @@
 #   probe     is the URL supported, and by which site
 #   list      manga title and chapters behind the URL
 #   download  download the URL into --dest, reporting every page
+#   pages     image URLs of one chapter without downloading
 #   sites     every supported site (no URL needed)
 #
 # Every command ends with exactly one "result" event: {"ok": true} or
@@ -22,7 +23,7 @@ EXIT_FAILED = 1
 
 def _parse_args(argv):
     parser = argparse.ArgumentParser(prog="kazetsumi_engine")
-    parser.add_argument("command", choices=("probe", "list", "download", "sites"))
+    parser.add_argument("command", choices=("probe", "list", "download", "pages", "sites"))
     parser.add_argument("url", nargs="?", default="")
     parser.add_argument("--dest", help="base directory for downloads")
     parser.add_argument("--archive", help="download archive file (SQLite), skips finished pages")
@@ -101,9 +102,17 @@ def _run(args, channel, collector):
         status = list_job.run()
         if list_job.chapters == 0 and not collector.messages:
             return errors.NOT_FOUND, "No chapters found"
+    elif args.command == "pages":
+        pages_job = jobs.PagesJob(extr, channel)
+        status = pages_job.run()
+        if pages_job.pages == 0 and not collector.messages:
+            return errors.NOT_FOUND, "No pages found"
     else:
         jobs.ReportingDownloadJob.channel = channel
-        status = jobs.ReportingDownloadJob(extr).run()
+        download_job = jobs.ReportingDownloadJob(extr)
+        status = download_job.run()
+        if download_job.written == 0 and download_job.skipped == 0 and not collector.messages and not status:
+            return errors.NOT_FOUND, "No pages found"
 
     failure = collector.first_error()
     if failure:

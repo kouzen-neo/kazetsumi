@@ -2,6 +2,7 @@ package com.kazetsumi.app.sites
 
 import com.google.gson.JsonParseException
 import com.google.gson.JsonParser
+import com.kazetsumi.source.api.MIN_SOURCE_API_VERSION
 import com.kazetsumi.source.api.SOURCE_API_VERSION
 import java.io.ByteArrayInputStream
 import java.io.IOException
@@ -64,7 +65,7 @@ object PackFile {
             }
         if (!valid) throw IOException("Source pack signature does not match; it was not made for Kazetsumi")
         val manifest = parseManifest(String(manifestBytes, Charsets.UTF_8))
-        if (manifest.api != SOURCE_API_VERSION) {
+        if (manifest.api !in MIN_SOURCE_API_VERSION..SOURCE_API_VERSION) {
             val which = if (manifest.api > SOURCE_API_VERSION) "a newer app" else "an older app"
             throw IOException("Source pack ${manifest.version} needs $which (pack API ${manifest.api}, app API $SOURCE_API_VERSION)")
         }

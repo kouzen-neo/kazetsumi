@@ -18,6 +18,7 @@
 # The source pack is compiled against these names and loaded at run time, so R8 may neither
 # rename nor drop anything it can use: the source API, and the libraries the pack calls into.
 -keep class com.kazetsumi.source.api.** { *; }
+-keep class com.kazetsumi.sources.** { *; }
 -keep class kotlin.** { *; }
 -keep class okhttp3.** { *; }
 -keep class okio.** { *; }

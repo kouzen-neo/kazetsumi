@@ -37,14 +37,17 @@ The wrapper prints one JSON object per line on stdout:
 |---|---|
 | `extractor` | site category, subcategory, whether the URL is supported |
 | `manga` | title, cover URL, description, chapter count |
-| `chapter` | URL, number, minor number, title, language, volume |
+| `chapter` | URL, number, minor number, title, language, volume, release date |
 | `page` | chapter, page, count, file path, bytes |
+| `page_url` | page, count, image URL, HTTP headers (for online reading) |
 | `done` | chapter, files written, skipped |
 | `error` | kind (`blocked_dns`, `blocked_sni`, `login_required`, `cloudflare`, `site_changed`, `not_found`, `network`), message |
 
-Commands: `probe`, `list`, `download`, `sites` (`engine/python/kazetsumi_engine/__main__.py`).
+Commands: `probe`, `list`, `download`, `pages`, `sites` (`engine/python/kazetsumi_engine/__main__.py`).
 A subclass of `gallery_dl.job.Job` that overrides `handle_queue` lists chapters with their
-metadata; a subclass of `DownloadJob` that overrides `handle_url` reports per-page progress.
+metadata; `PagesJob` lists image URLs for online reading without writing files; a subclass of
+`DownloadJob` that overrides `handle_url` reports per-page progress and clamps overly long path
+segments to fit Android storage limits.
 
 The runtime is the official CPython for Android from python.org plus gallery-dl's pure-Python
 dependencies (`requests`, `urllib3`, `idna`, `certifi`, `charset-normalizer`), pinned by SHA-256
@@ -73,7 +76,12 @@ passed to gallery-dl for logins and Cloudflare.
 
 - WorkManager with a foreground service; downloads continue when the app is closed.
 - Only short strings go into WorkManager input data (10 KB limit).
-- gallery-dl skips existing files, so a download resumes after a kill or a network loss.
+- gallery-dl skips existing files, so a download resumes after a kill or a network loss. If a
+  chapter folder was deleted, stale download-archive entries are ignored so re-downloading writes
+  its files again.
+- Download format can be set to **Images** or **PDF**: PDF mode stages images in private cache,
+  packs them into one `.pdf` file in the download folder, indexes only the PDF, and removes the
+  staged images so individual pages never clutter the gallery.
 - Notifications show progress, then Open or the failure reason with Retry.
 
 ## Engine updates

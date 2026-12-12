@@ -24,9 +24,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Done
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
@@ -67,7 +70,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kazetsumi.app.R
 import com.kazetsumi.app.library.LibraryChapter
 import com.kazetsumi.app.library.LibraryManga
+import com.kazetsumi.app.library.MangaRef
 import com.kazetsumi.app.share.ShareActions
+import com.kazetsumi.app.ui.components.ChapterDate
 import com.kazetsumi.app.ui.components.Cover
 import com.kazetsumi.app.ui.components.LocalAppMessages
 import com.kazetsumi.app.ui.components.appContainer
@@ -82,11 +87,13 @@ import java.io.IOException
 fun LibraryDetailScreen(
     key: String,
     onBack: () -> Unit,
-    onRead: (String) -> Unit,
+    onRead: (chapter: LibraryChapter, mangaKey: String) -> Unit,
     onCheckNew: (String) -> Unit,
+    onOpenSource: (source: String, id: String) -> Unit,
 ) {
     val container = appContainer()
     val all by container.library.manga.collectAsStateWithLifecycle()
+    val readUrls by container.library.readUrls.collectAsStateWithLifecycle()
     val manga = all.firstOrNull { it.key == key }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -105,7 +112,7 @@ fun LibraryDetailScreen(
     fun removeWithUndo(
         text: String,
         remove: suspend () -> LibraryManga?,
-        folders: (LibraryManga) -> List<String>,
+        chapters: (LibraryManga) -> List<LibraryChapter>,
     ) {
         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
         container.appScope.launch {
@@ -114,7 +121,7 @@ fun LibraryDetailScreen(
                 text,
                 resources.getString(R.string.undo),
                 onUndo = { library.restore(before) },
-                onFinal = { library.purge(folders(before)) },
+                onFinal = { library.purgeChapters(chapters(before)) },
             )
         }
     }
@@ -131,9 +138,21 @@ fun LibraryDetailScreen(
         val title = manga?.title.orEmpty()
         scope.launch {
             try {
-                ShareActions.shareChapters(context, chapters.map { it.directory to "$title ${it.label}" }, format)
+                ShareActions.shareChapters(context, chapters.map { it to "$title ${it.label}" }, format)
             } catch (e: IOException) {
                 Log.w(TAG, "Export failed", e)
+                messages.show(resources.getString(R.string.export_failed, e.message.orEmpty()))
+            }
+        }
+    }
+
+    fun translate(chapter: LibraryChapter) {
+        val current = manga ?: return
+        scope.launch {
+            try {
+                ShareActions.sendToKazeko(context, chapter, current.title, current.coverUrl)
+            } catch (e: IOException) {
+                Log.w(TAG, "Translate share failed", e)
                 messages.show(resources.getString(R.string.export_failed, e.message.orEmpty()))
             }
         }
@@ -147,7 +166,7 @@ fun LibraryDetailScreen(
         removeWithUndo(
             text,
             remove = { library.removeChapters(key, urls) },
-            folders = { before -> before.chapters.filter { it.url in urls }.map { it.directory } },
+            chapters = { before -> before.chapters.filter { it.url in urls } },
         )
     }
     kazekoMissing?.let { chapter ->
@@ -158,7 +177,7 @@ fun LibraryDetailScreen(
             },
             onShareElsewhere = {
                 kazekoMissing = null
-                manga?.let { ShareActions.sendToKazeko(context, chapter.directory, it.title, chapter.label, it.coverUrl) }
+                translate(chapter)
             },
             onDismiss = { kazekoMissing = null },
         )
@@ -203,10 +222,26 @@ fun LibraryDetailScreen(
                     actions = {
                         if (manga != null) {
                             IconButton(onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                scope.launch {
+                                    val ref = MangaRef(manga.key, manga.title, manga.site, manga.url, manga.coverUrl)
+                                    val saved = library.toggleBookmark(ref, manga.sourceId)
+                                    messages.show(
+                                        resources.getString(if (saved) R.string.bookmark_added else R.string.bookmark_removed),
+                                    )
+                                    if (!saved && manga.chapters.isEmpty()) onBack()
+                                }
+                            }) {
+                                Icon(
+                                    if (manga.bookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                    stringResource(if (manga.bookmarked) R.string.bookmark_remove else R.string.bookmark_add),
+                                )
+                            }
+                            IconButton(onClick = {
                                 removeWithUndo(
                                     resources.getString(R.string.manga_deleted, manga.title),
                                     remove = { library.removeManga(key) },
-                                    folders = { removed -> removed.chapters.map { it.directory } },
+                                    chapters = { removed -> removed.chapters },
                                 )
                                 onBack()
                             }) { Icon(Icons.Rounded.Delete, stringResource(R.string.delete_manga)) }
@@ -217,24 +252,52 @@ fun LibraryDetailScreen(
         },
     ) { padding ->
         if (manga == null) return@Scaffold
+        val hasNativeSource = manga.sourceId.isNotEmpty() && container.source(manga.site) != null
         LazyColumn(
             contentPadding = screenContentPadding(padding, bottom = padding.calculateBottomPadding() + Dimens.SpaceXl),
             verticalArrangement = Arrangement.spacedBy(Dimens.SpaceS),
         ) {
-            item { Header(manga, onCheckNew, Modifier.padding(bottom = Dimens.SpaceM)) }
+            item {
+                Header(
+                    manga = manga,
+                    hasNativeSource = hasNativeSource,
+                    onBrowseChapters = {
+                        if (hasNativeSource) {
+                            onOpenSource(manga.site, manga.sourceId)
+                        } else {
+                            onCheckNew(manga.url)
+                        }
+                    },
+                    modifier = Modifier.padding(bottom = Dimens.SpaceM),
+                )
+            }
+            if (manga.chapters.isEmpty()) {
+                item {
+                    Text(
+                        stringResource(R.string.library_bookmarked_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             items(manga.chapters, key = { it.url }) { chapter ->
+                val isRead = chapter.url in readUrls || chapter.url in manga.readChapters
                 ChapterCard(
                     chapter = chapter,
+                    isRead = isRead,
                     selecting = selecting,
                     isSelected = chapter.url in selected,
-                    onClick = { if (selecting) toggle(chapter) else onRead(chapter.directory) },
+                    onClick = { if (selecting) toggle(chapter) else onRead(chapter, manga.key) },
                     onLongClick = { toggle(chapter) },
                     onTranslate = {
                         if (ShareActions.isKazekoInstalled(context)) {
-                            ShareActions.sendToKazeko(context, chapter.directory, manga.title, chapter.label, manga.coverUrl)
+                            translate(chapter)
                         } else {
                             kazekoMissing = chapter
                         }
+                    },
+                    onToggleRead = {
+                        scope.launch { library.toggleChapterRead(chapter.url, manga.key) }
                     },
                     onShare = { format -> share(listOf(chapter), format) },
                     onDelete = { delete(listOf(chapter)) },
@@ -257,20 +320,34 @@ private fun siteName(site: String) = SITE_NAMES[site.lowercase()] ?: site.replac
 @Composable
 private fun Header(
     manga: LibraryManga,
-    onCheckNew: (String) -> Unit,
+    hasNativeSource: Boolean,
+    onBrowseChapters: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(Dimens.SpaceL)) {
-        Cover(manga.coverUrl ?: manga.chapters.firstOrNull()?.let { firstPage(it.directory) }, Modifier.width(Dimens.DetailCoverWidth))
+        Cover(
+            manga.coverUrl ?: manga.chapters.firstOrNull()?.let { chapterThumbnail(context, it) },
+            Modifier.width(Dimens.DetailCoverWidth),
+        )
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.SpaceS)) {
             Text(manga.title, style = MaterialTheme.typography.headlineSmall, maxLines = TITLE_MAX_LINES, overflow = TextOverflow.Ellipsis)
             Text(
-                "${siteName(manga.site)} · ${pluralStringResource(R.plurals.chapter_count, manga.chapters.size, manga.chapters.size)}",
+                listOf(
+                    siteName(manga.site),
+                    if (manga.chapters.isEmpty() && manga.bookmarked) {
+                        stringResource(R.string.bookmarked_label)
+                    } else {
+                        pluralStringResource(R.plurals.chapter_count, manga.chapters.size, manga.chapters.size)
+                    },
+                ).filter { it.isNotEmpty() }.joinToString(" · "),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (manga.url.isNotEmpty()) {
-                FilledTonalButton(onClick = { onCheckNew(manga.url) }) { Text(stringResource(R.string.check_new_chapters)) }
+            if (hasNativeSource || manga.url.isNotEmpty()) {
+                FilledTonalButton(onClick = onBrowseChapters) {
+                    Text(stringResource(if (hasNativeSource) R.string.browse_chapters else R.string.check_new_chapters))
+                }
             }
         }
     }
@@ -279,14 +356,17 @@ private fun Header(
 @Composable
 private fun ChapterCard(
     chapter: LibraryChapter,
+    isRead: Boolean,
     selecting: Boolean,
     isSelected: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onTranslate: () -> Unit,
+    onToggleRead: () -> Unit,
     onShare: (ShareActions.ExportFormat) -> Unit,
     onDelete: () -> Unit,
 ) {
+    val context = LocalContext.current
     val shape = RoundedCornerShape(Corners.Card)
     val border = if (isSelected) BorderStroke(Dimens.SelectedBorder, MaterialTheme.colorScheme.primary) else null
     Row(
@@ -300,12 +380,25 @@ private fun ChapterCard(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Dimens.SpaceM),
     ) {
-        val thumbnail = remember(chapter.directory) { firstPage(chapter.directory) }
+        val thumbnail = remember(chapter.directory, chapter.pdfPath) { chapterThumbnail(context, chapter) }
         Cover(thumbnail, Modifier.width(Dimens.DownloadCover))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Dimens.SpaceXs)) {
-            Text(chapter.label, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
-                pluralStringResource(R.plurals.pages_label, chapter.pages, chapter.pages),
+                chapter.label,
+                style = MaterialTheme.typography.titleSmall,
+                color = if (isRead) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val info =
+                listOf(
+                    pluralStringResource(R.plurals.pages_label, chapter.pages, chapter.pages),
+                    if (chapter.isPdf) stringResource(R.string.format_pdf) else "",
+                    ChapterDate.format(chapter.downloadedAt),
+                    if (isRead) stringResource(R.string.chapter_read_badge) else "",
+                ).filter { it.isNotEmpty() }.joinToString(" · ")
+            Text(
+                info,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -328,12 +421,14 @@ private fun ChapterCard(
             Spacer(Modifier.width(Dimens.SpaceXs))
             Text(stringResource(R.string.translate), style = MaterialTheme.typography.labelMedium)
         }
-        ChapterMenu(onShare, onDelete)
+        ChapterMenu(isRead, onToggleRead, onShare, onDelete)
     }
 }
 
 @Composable
 private fun ChapterMenu(
+    isRead: Boolean,
+    onToggleRead: () -> Unit,
     onShare: (ShareActions.ExportFormat) -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -341,6 +436,14 @@ private fun ChapterMenu(
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.more_actions)) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(if (isRead) R.string.mark_unread else R.string.mark_read)) },
+                leadingIcon = { Icon(Icons.Rounded.Done, null) },
+                onClick = {
+                    open = false
+                    onToggleRead()
+                },
+            )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.share_cbz_full)) },
                 leadingIcon = { Icon(Icons.Rounded.Archive, null) },

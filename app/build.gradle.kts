@@ -20,6 +20,9 @@ val engineManifest = file("src/main/engine-generated/assets/engine/manifest.json
 
 // -PabiFilter=x86_64 builds one ABI (emulator); without it, every ABI the engine has.
 val abiFilter = (project.findProperty("abiFilter") as String?)?.takeIf { it.isNotBlank() }
+// Local dev convenience: -PbundleSources=true compiles :sources into release builds too.
+// Official CI releases never pass this flag so public APKs ship without Browse sources.
+val bundleSources = (project.findProperty("bundleSources") as String?)?.toBoolean() == true
 val engineAbis = listOf("arm64-v8a", "x86_64")
 
 // The release workflow passes -PversionName=X.Y.Z; versionCode follows from it (X*10000 + Y*100 + Z)
@@ -144,7 +147,11 @@ dependencies {
 
     implementation(project(":source-api"))
     // Debug builds carry the sources so they can be worked on without building a pack;
-    // release builds load the downloaded pack instead.
-    debugImplementation(project(":sources"))
+    // release builds load the downloaded pack instead unless -PbundleSources=true is passed locally.
+    if (bundleSources) {
+        implementation(project(":sources"))
+    } else {
+        debugImplementation(project(":sources"))
+    }
     testImplementation("junit:junit:4.13.2")
 }

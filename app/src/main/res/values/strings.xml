@@ -35,9 +35,24 @@
 
     <!-- Library -->
     <string name="library_empty_title">Your library is empty</string>
-    <string name="library_empty_body">Downloaded manga appear here.</string>
+    <string name="library_empty_body">Downloaded and bookmarked manga appear here.</string>
     <string name="library_empty_action">Browse</string>
+    <string name="library_filter_all">All</string>
+    <string name="library_filter_bookmarked">Bookmarked</string>
+    <string name="library_filter_downloaded">Downloaded</string>
+    <string name="bookmarked_label">Bookmarked</string>
+    <string name="bookmark_add">Bookmark</string>
+    <string name="bookmark_remove">Remove bookmark</string>
+    <string name="bookmark_added">Bookmarked in Library</string>
+    <string name="bookmark_removed">Removed from bookmarks</string>
+    <string name="library_bookmarked_empty">No downloaded chapters yet. Open Browse chapters to read or download.</string>
+    <string name="browse_chapters">Browse chapters</string>
     <string name="check_new_chapters">Check for new chapters</string>
+    <string name="read_chapter">Read chapter</string>
+    <string name="reader_empty">No pages to display</string>
+    <string name="chapter_read_badge">Read</string>
+    <string name="mark_read">Mark as read</string>
+    <string name="mark_unread">Mark as unread</string>
     <string name="delete_manga">Delete manga</string>
     <string name="send_to_kazeko_full">Send to Kazeko</string>
     <string name="share_cbz_full">Share as CBZ</string>
@@ -95,6 +110,10 @@
     <string name="adult_summary">Adult titles and sites are hidden by default</string>
     <string name="save_to_downloads_title">Save to Download folder</string>
     <string name="save_to_downloads_summary">Download/Kazetsumi, visible in galleries. Off: the app\'s own folder</string>
+    <string name="download_format_title">Download format</string>
+    <string name="download_format_summary">PDF saves one file per chapter so pages do not clutter your gallery</string>
+    <string name="format_images">Images</string>
+    <string name="format_pdf">PDF</string>
     <string name="chapter_queued">Downloading %1$s</string>
     <string name="browser_redirect_blocked">Blocked a redirect to %1$s</string>
     <string name="browser_open_anyway">Open</string>

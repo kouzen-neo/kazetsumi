@@ -14,6 +14,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material3.AssistChip
@@ -32,19 +34,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kazetsumi.app.R
+import com.kazetsumi.app.library.MangaRef
 import com.kazetsumi.app.ui.components.CenteredLoading
+import com.kazetsumi.app.ui.components.ChapterDate
 import com.kazetsumi.app.ui.components.ChapterSelectRow
 import com.kazetsumi.app.ui.components.Cover
 import com.kazetsumi.app.ui.components.DownloadSelectionButton
 import com.kazetsumi.app.ui.components.ErrorBlock
+import com.kazetsumi.app.ui.components.LocalAppMessages
 import com.kazetsumi.app.ui.components.SelectionHeader
 import com.kazetsumi.app.ui.components.appContainer
 import com.kazetsumi.app.ui.components.appViewModel
@@ -52,6 +61,7 @@ import com.kazetsumi.app.ui.components.chapterLabeler
 import com.kazetsumi.app.ui.components.screenContentPadding
 import com.kazetsumi.app.ui.theme.Dimens
 import com.kazetsumi.source.api.MangaDetails
+import kotlinx.coroutines.launch
 
 private const val COLLAPSED_DESCRIPTION_LINES = 4
 
@@ -62,13 +72,27 @@ fun MangaDetailScreen(
     id: String,
     onBack: () -> Unit,
     onOpenBrowser: (String) -> Unit,
+    onReadChapter: (chapterUrl: String, label: String, mangaKey: String) -> Unit,
 ) {
+    val container = appContainer()
     val viewModel = appViewModel(key = "$source-$id") { MangaDetailViewModel(it, source, id) }
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val sourceName = appContainer().source(source)?.name ?: source
+    val libraryManga by container.library.manga.collectAsStateWithLifecycle()
+    val readUrls by container.library.readUrls.collectAsStateWithLifecycle()
+    val sourceName = container.source(source)?.name ?: source
     val label = chapterLabeler()
+    val scope = rememberCoroutineScope()
+    val messages = LocalAppMessages.current
+    val resources = LocalResources.current
+    val haptic = LocalHapticFeedback.current
     var pickSite by remember { mutableStateOf(false) }
     val title = state.details?.summary?.title
+    val mangaKey =
+        state.details
+            ?.summary
+            ?.let { MangaRef.keyFor(source, it.url) }
+            .orEmpty()
+    val bookmarked = libraryManga.any { it.key == mangaKey && it.bookmarked }
     if (pickSite && title != null) {
         OtherSitePicker(
             title = title,
@@ -96,6 +120,26 @@ fun MangaDetailScreen(
                     IconButton(
                         onClick = onBack,
                     ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
+                },
+                actions = {
+                    if (state.details != null) {
+                        IconButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                scope.launch {
+                                    val saved = viewModel.toggleBookmark() ?: return@launch
+                                    messages.show(
+                                        resources.getString(if (saved) R.string.bookmark_added else R.string.bookmark_removed),
+                                    )
+                                }
+                            },
+                        ) {
+                            Icon(
+                                if (bookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                stringResource(if (bookmarked) R.string.bookmark_remove else R.string.bookmark_add),
+                            )
+                        }
+                    }
                 },
             )
         },
@@ -164,22 +208,28 @@ fun MangaDetailScreen(
                     }
             }
             items(state.chapters, key = { it.url }) { chapter ->
+                val chapterTitle = label(chapter.volume, chapter.number, chapter.title)
+                val date = ChapterDate.format(chapter.publishedAt)
                 val details =
                     listOf(
                         chapter.language.uppercase(),
                         chapter.group,
-                        if (chapter.pages >
-                            0
-                        ) {
+                        if (chapter.pages > 0) {
                             pluralStringResource(R.plurals.pages_label, chapter.pages, chapter.pages)
                         } else {
                             ""
                         },
+                        date,
                     ).filter { it.isNotEmpty() }
                         .joinToString(" · ")
-                ChapterSelectRow(label(chapter.volume, chapter.number, chapter.title), details, chapter.url in state.selected) {
-                    viewModel.toggle(chapter.url)
-                }
+                ChapterSelectRow(
+                    label = chapterTitle,
+                    details = details,
+                    selected = chapter.url in state.selected,
+                    read = chapter.url in readUrls,
+                    onRead = { onReadChapter(chapter.url, chapterTitle, mangaKey) },
+                    onToggle = { viewModel.toggle(chapter.url) },
+                )
             }
         }
     }

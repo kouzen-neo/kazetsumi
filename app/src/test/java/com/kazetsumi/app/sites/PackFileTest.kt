@@ -1,5 +1,6 @@
 package com.kazetsumi.app.sites
 
+import com.kazetsumi.source.api.MIN_SOURCE_API_VERSION
 import com.kazetsumi.source.api.SOURCE_API_VERSION
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -64,9 +65,18 @@ class PackFileTest {
     }
 
     @Test
+    fun minimumSupportedApiVersionPasses() {
+        val manifest = PackFile.verify(signedPack(manifest(MIN_SOURCE_API_VERSION)), keys.public)
+        assertEquals(MIN_SOURCE_API_VERSION, manifest.api)
+    }
+
+    @Test
     fun otherApiVersionIsRefusedWithAReason() {
-        val error = assertThrows(IOException::class.java) { PackFile.verify(signedPack(manifest(SOURCE_API_VERSION + 1)), keys.public) }
-        assertTrue(error.message!!.contains("newer app"))
+        val tooNew = assertThrows(IOException::class.java) { PackFile.verify(signedPack(manifest(SOURCE_API_VERSION + 1)), keys.public) }
+        assertTrue(tooNew.message!!.contains("newer app"))
+        val tooOld =
+            assertThrows(IOException::class.java) { PackFile.verify(signedPack(manifest(MIN_SOURCE_API_VERSION - 1)), keys.public) }
+        assertTrue(tooOld.message!!.contains("older app"))
     }
 
     @Test
