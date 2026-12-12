@@ -16,8 +16,11 @@ object DownloadPaths {
     private const val TAG = "DownloadPaths"
     private const val APP_DIR = "downloads"
     private const val PUBLIC_DIR = "Kazetsumi"
+    private const val STAGING_DIR = "download-staging"
     private const val APP_ARCHIVE = "download-archive.sqlite3"
     private const val PUBLIC_ARCHIVE = "download-archive-public.sqlite3"
+    private const val MAX_SEGMENT_LENGTH = 80
+    private val UNSAFE_PATH_CHARS = Regex("""[^A-Za-z0-9 ._-]""")
 
     /** True when this Android version can save to the shared Download folder. */
     val publicFolderSupported get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
@@ -38,6 +41,37 @@ object DownloadPaths {
 
     /** True for a folder in shared storage rather than the app's own folders. */
     fun isShared(dir: File): Boolean = dir == publicRoot()
+
+    /** Private temporary folder for PDF downloads so individual pages never reach the gallery. */
+    fun stagingDir(
+        context: Context,
+        id: String,
+    ): File = File(File(context.cacheDir, STAGING_DIR), id)
+
+    /** Target PDF path inside [root]: `<site>/<manga>/<chapter>.pdf` with safe, length-capped segments. */
+    fun pdfTarget(
+        root: File,
+        site: String,
+        mangaTitle: String,
+        chapterLabel: String,
+    ): File {
+        val siteDir = sanitizeSegment(site, fallback = "manga")
+        val mangaDir = sanitizeSegment(mangaTitle, fallback = "untitled")
+        val fileName = sanitizeSegment(chapterLabel, fallback = "chapter")
+        return File(File(File(root, siteDir), mangaDir), "$fileName.pdf")
+    }
+
+    internal fun sanitizeSegment(
+        raw: String,
+        fallback: String,
+    ): String =
+        raw
+            .trim()
+            .replace(UNSAFE_PATH_CHARS, "_")
+            .trim('.', ' ', '_')
+            .take(MAX_SEGMENT_LENGTH)
+            .trimEnd('.', ' ', '_')
+            .ifBlank { fallback }
 
     private fun publicRoot(): File? {
         if (!publicFolderSupported) return null

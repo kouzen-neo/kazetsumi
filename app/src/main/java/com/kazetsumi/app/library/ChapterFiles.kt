@@ -26,12 +26,19 @@ object ChapterFiles {
     suspend fun exportCbz(
         directory: String,
         target: File,
+    ): File = exportCbzFromFiles(pages(directory), target)
+
+    /** Writes [pageFiles] into a CBZ archive without recompression. */
+    suspend fun exportCbzFromFiles(
+        pageFiles: List<File>,
+        target: File,
     ): File =
         withContext(Dispatchers.IO) {
+            if (pageFiles.isEmpty()) throw IOException("No pages to export")
             target.parentFile?.mkdirs()
             ZipOutputStream(target.outputStream().buffered()).use { zip ->
                 zip.setLevel(java.util.zip.Deflater.NO_COMPRESSION)
-                for (page in pages(directory)) {
+                for (page in pageFiles) {
                     zip.putNextEntry(ZipEntry(page.name))
                     page.inputStream().use { it.copyTo(zip) }
                     zip.closeEntry()

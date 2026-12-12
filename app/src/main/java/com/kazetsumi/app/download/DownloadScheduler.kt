@@ -24,6 +24,7 @@ object DownloadKeys {
     const val MANGA_SITE = "manga_site"
     const val MANGA_URL = "manga_url"
     const val MANGA_COVER = "manga_cover"
+    const val MANGA_SOURCE_ID = "manga_source_id"
     const val PAGE = "page"
     const val COUNT = "count"
     const val PAGES_DONE = "pages_done"
@@ -36,6 +37,7 @@ data class DownloadRequest(
     val url: String,
     val chapterLabel: String,
     val manga: MangaRef,
+    val sourceId: String = "",
 ) {
     val title get() = listOf(manga.title, chapterLabel).filter { it.isNotEmpty() }.joinToString(" · ")
 }
@@ -121,6 +123,7 @@ class DownloadScheduler(
                     DownloadKeys.MANGA_SITE to request.manga.site,
                     DownloadKeys.MANGA_URL to request.manga.url,
                     DownloadKeys.MANGA_COVER to request.manga.coverUrl,
+                    DownloadKeys.MANGA_SOURCE_ID to request.sourceId,
                 ),
             ).setConstraints(
                 Constraints.Builder().setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED).build(),

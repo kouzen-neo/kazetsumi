@@ -9,7 +9,10 @@ import android.util.Log
 import androidx.core.content.FileProvider
 import com.kazetsumi.app.R
 import com.kazetsumi.app.library.ChapterFiles
+import com.kazetsumi.app.library.LibraryChapter
+import com.kazetsumi.app.library.PdfPages
 import java.io.File
+import java.io.IOException
 
 /** Hands downloaded chapters to Kazeko or any other app. */
 object ShareActions {
@@ -34,14 +37,19 @@ object ShareActions {
      * title, chapter label and cover URL go along as extras, so Kazeko's Library can file the
      * result under the right title with its cover; other apps ignore them.
      */
-    fun sendToKazeko(
+    suspend fun sendToKazeko(
         context: Context,
-        directory: String,
+        chapter: LibraryChapter,
         seriesTitle: String,
-        chapterTitle: String,
         coverUrl: String?,
     ): Boolean {
-        val uris = ArrayList(ChapterFiles.pages(directory).map { uri(context, it) })
+        val pageFiles =
+            if (chapter.isPdf) {
+                PdfPages.extractPages(context, chapter.pdfPath)
+            } else {
+                ChapterFiles.pages(chapter.directory)
+            }
+        val uris = ArrayList(pageFiles.map { uri(context, it) })
         if (uris.isEmpty()) return false
         val intent =
             Intent(Intent.ACTION_SEND_MULTIPLE).apply {
@@ -49,7 +57,7 @@ object ShareActions {
                 putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
                 clipData = clip(uris)
                 putExtra(EXTRA_SERIES_TITLE, seriesTitle)
-                putExtra(EXTRA_CHAPTER_TITLE, chapterTitle)
+                putExtra(EXTRA_CHAPTER_TITLE, chapter.label)
                 coverUrl?.let { putExtra(EXTRA_COVER_URL, it) }
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
@@ -75,24 +83,34 @@ object ShareActions {
     }
 
     /**
-     * Builds one file per chapter in the cache ([chapters] are folder to name) and shares them
+     * Builds one file per chapter in the cache (or reuses an existing PDF) and shares them
      * together. Throws IOException when a chapter has no readable pages.
      */
     suspend fun shareChapters(
         context: Context,
-        chapters: List<Pair<String, String>>,
+        chapters: List<Pair<LibraryChapter, String>>,
         format: ExportFormat,
     ) {
         if (chapters.isEmpty()) return
         val uris =
             ArrayList(
-                chapters.map { (directory, name) ->
+                chapters.map { (chapter, name) ->
                     val safeName = name.replace(Regex("[^A-Za-z0-9 ._-]"), "_").take(MAX_NAME_LENGTH).ifBlank { "chapter" }
                     val target = File(File(context.cacheDir, EXPORT_DIR), "$safeName.${format.extension}")
                     val file =
                         when (format) {
-                            ExportFormat.CBZ -> ChapterFiles.exportCbz(directory, target)
-                            ExportFormat.PDF -> ChapterFiles.exportPdf(directory, target)
+                            ExportFormat.CBZ ->
+                                if (chapter.isPdf) {
+                                    ChapterFiles.exportCbzFromFiles(PdfPages.extractPages(context, chapter.pdfPath), target)
+                                } else {
+                                    ChapterFiles.exportCbz(chapter.directory, target)
+                                }
+                            ExportFormat.PDF ->
+                                if (chapter.isPdf) {
+                                    File(chapter.pdfPath).also { if (!it.isFile) throw IOException("PDF file not found") }
+                                } else {
+                                    ChapterFiles.exportPdf(chapter.directory, target)
+                                }
                         }
                     uri(context, file)
                 },
