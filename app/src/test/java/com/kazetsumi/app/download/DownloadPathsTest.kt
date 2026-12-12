@@ -17,6 +17,15 @@ class DownloadPathsTest {
     }
 
     @Test
+    fun cbzTargetUsesCbzExtension() {
+        val root = File("/tmp/kazetsumi")
+        val file = DownloadPaths.cbzTarget(root, "mangadex", "Sample Title", "Chapter 5")
+        assertEquals("mangadex", file.parentFile?.parentFile?.name)
+        assertEquals("Sample Title", file.parentFile?.name)
+        assertEquals("Chapter 5.cbz", file.name)
+    }
+
+    @Test
     fun sanitizeSegmentFallsBackOnBlankInput() {
         assertEquals("chapter", DownloadPaths.sanitizeSegment("   ...  ", "chapter"))
     }

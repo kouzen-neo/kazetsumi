@@ -19,6 +19,7 @@ import java.util.UUID
 object DownloadKeys {
     const val URL = "url"
     const val CHAPTER_LABEL = "chapter_label"
+    const val CHAPTER_LANGUAGE = "chapter_language"
     const val MANGA_KEY = "manga_key"
     const val MANGA_TITLE = "manga_title"
     const val MANGA_SITE = "manga_site"
@@ -38,6 +39,7 @@ data class DownloadRequest(
     val chapterLabel: String,
     val manga: MangaRef,
     val sourceId: String = "",
+    val language: String = "",
 ) {
     val title get() = listOf(manga.title, chapterLabel).filter { it.isNotEmpty() }.joinToString(" · ")
 }
@@ -62,6 +64,7 @@ sealed interface DownloadState {
     data object Cancelled : DownloadState
 
     val active get() = this is Queued || this is Running
+    val retryable get() = this is Failed || this is Cancelled
 }
 
 data class DownloadItem(
@@ -72,23 +75,37 @@ data class DownloadItem(
     val series: String = "",
     val chapter: String = "",
     val coverUrl: String = "",
+    /** Original request data when available, allowing one-tap Retry on failed or cancelled items. */
+    val request: DownloadRequest? = null,
 )
 
-/** Chapters download one after another in a single WorkManager chain. */
+/** Chapters download in up to [MAX_PARALLEL] concurrent WorkManager chains. */
 class DownloadScheduler(
     context: Context,
 ) {
     private val workManager = WorkManager.getInstance(context)
+    private var nextLane = 0
 
     fun enqueue(
         requests: List<DownloadRequest>,
         wifiOnly: Boolean,
+        parallelism: Int = 1,
     ) {
-        val works = requests.map { buildWork(it, wifiOnly) }
-        if (works.isEmpty()) return
-        var chain = workManager.beginUniqueWork(QUEUE_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, works.first())
-        for (work in works.drop(1)) chain = chain.then(work)
-        chain.enqueue()
+        if (requests.isEmpty()) return
+        val lanes = parallelism.coerceIn(1, MAX_PARALLEL)
+        val grouped = Array(lanes) { mutableListOf<OneTimeWorkRequest>() }
+        requests.forEach { req ->
+            val lane = nextLane % lanes
+            nextLane = (nextLane + 1) % MAX_PARALLEL
+            grouped[lane] += buildWork(req, wifiOnly)
+        }
+        grouped.forEachIndexed { lane, works ->
+            if (works.isEmpty()) return@forEachIndexed
+            val queueName = if (lane == 0) QUEUE_NAME else "$QUEUE_NAME-$lane"
+            var chain = workManager.beginUniqueWork(queueName, ExistingWorkPolicy.APPEND_OR_REPLACE, works.first())
+            for (work in works.drop(1)) chain = chain.then(work)
+            chain.enqueue()
+        }
     }
 
     fun cancel(id: UUID) {
@@ -97,6 +114,9 @@ class DownloadScheduler(
 
     fun cancelAll() {
         workManager.cancelUniqueWork(QUEUE_NAME)
+        for (lane in 1 until MAX_PARALLEL) {
+            workManager.cancelUniqueWork("$QUEUE_NAME-$lane")
+        }
     }
 
     /** Forgets finished, failed and cancelled downloads. */
@@ -118,6 +138,7 @@ class DownloadScheduler(
                 workDataOf(
                     DownloadKeys.URL to request.url,
                     DownloadKeys.CHAPTER_LABEL to request.chapterLabel,
+                    DownloadKeys.CHAPTER_LANGUAGE to request.language,
                     DownloadKeys.MANGA_KEY to request.manga.key,
                     DownloadKeys.MANGA_TITLE to request.manga.title,
                     DownloadKeys.MANGA_SITE to request.manga.site,
@@ -131,10 +152,19 @@ class DownloadScheduler(
             .addTag(TITLE_TAG + request.title)
             .addTag(SERIES_TAG + request.manga.title)
             .addTag(CHAPTER_TAG + request.chapterLabel)
+            .addTag(URL_TAG + request.url)
+            .addTag(SITE_TAG + request.manga.site)
+            .addTag(MANGA_URL_TAG + request.manga.url)
             .apply {
                 request.manga.coverUrl
                     ?.takeIf { it.isNotBlank() }
                     ?.let { addTag(COVER_TAG + it) }
+                request.sourceId
+                    .takeIf { it.isNotBlank() }
+                    ?.let { addTag(SOURCE_ID_TAG + it) }
+                request.language
+                    .takeIf { it.isNotBlank() }
+                    ?.let { addTag(LANG_TAG + it) }
             }.addTag(ORDER_TAG + System.currentTimeMillis().toString().padStart(ORDER_DIGITS, '0') + request.url.hashCode())
             .build()
 
@@ -151,7 +181,27 @@ class DownloadScheduler(
             }
 
         fun tag(prefix: String) = tags.firstOrNull { it.startsWith(prefix) }?.removePrefix(prefix).orEmpty()
-        return DownloadItem(id, title, state, series = tag(SERIES_TAG), chapter = tag(CHAPTER_TAG), coverUrl = tag(COVER_TAG))
+        val series = tag(SERIES_TAG)
+        val chapter = tag(CHAPTER_TAG)
+        val coverUrl = tag(COVER_TAG)
+        val url = tag(URL_TAG)
+        val site = tag(SITE_TAG)
+        val mangaUrl = tag(MANGA_URL_TAG)
+        val request =
+            if (url.isNotEmpty()) {
+                val ref =
+                    MangaRef(
+                        key = MangaRef.keyFor(site, mangaUrl),
+                        title = series,
+                        site = site,
+                        url = mangaUrl,
+                        coverUrl = coverUrl.ifBlank { null },
+                    )
+                DownloadRequest(url, chapter, ref, sourceId = tag(SOURCE_ID_TAG), language = tag(LANG_TAG))
+            } else {
+                null
+            }
+        return DownloadItem(id, title, state, series = series, chapter = chapter, coverUrl = coverUrl, request = request)
     }
 
     private fun WorkInfo.outputState(): DownloadState {
@@ -168,11 +218,17 @@ class DownloadScheduler(
 
     private companion object {
         const val QUEUE_NAME = "downloads"
+        const val MAX_PARALLEL = 3
         const val TAG = "download"
         const val TITLE_TAG = "title:"
         const val SERIES_TAG = "series:"
         const val CHAPTER_TAG = "chapter:"
         const val COVER_TAG = "cover:"
+        const val URL_TAG = "url:"
+        const val SITE_TAG = "site:"
+        const val MANGA_URL_TAG = "manga_url:"
+        const val SOURCE_ID_TAG = "source_id:"
+        const val LANG_TAG = "lang:"
         const val ORDER_TAG = "order:"
         const val ORDER_DIGITS = 15
     }
