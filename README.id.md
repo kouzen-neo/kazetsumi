@@ -40,9 +40,11 @@ lain di browser bawaan, unduh chapter di latar belakang, lalu baca tanpa interne
   gallery-dl. Ada tab, saran alamat untuk situs yang didukung, halaman awal berisi situs manga
   populer, dan pemblokir iklan dengan daftar filter AdGuard (diunduh saat aplikasi berjalan).
 - **Unduhan di latar belakang**: antrean dengan notifikasi yang melanjutkan unduhan setelah
-  terputus. Disimpan di `Download/Kazetsumi` (atau folder milik aplikasi).
-- **Library dan pembaca**: manga yang sudah diunduh dalam grid sampul, pembaca vertikal, ekspor
-  CBZ dan PDF, tekan lama untuk memilih beberapa chapter.
+  terputus. Bisa disimpan sebagai kumpulan gambar atau satu file PDF per chapter (agar halaman
+  tidak memenuhi galeri) di `Download/Kazetsumi` (atau folder milik aplikasi).
+- **Library dan pembaca**: manga yang diunduh dan di-bookmark dalam grid sampul dengan filter,
+  tanggal rilis chapter, penanda sudah/belum dibaca, pembaca vertikal untuk gambar lokal, PDF,
+  dan chapter online, ekspor CBZ dan PDF, serta tekan lama untuk memilih beberapa chapter.
 - **Translate**: mengirim chapter ke aplikasi penerjemah, lengkap dengan judul, chapter, dan
   sampulnya.
 - **Situs yang diblokir**: DNS-over-HTTPS untuk unduhan, dan sebagai cadangan untuk halaman yang

@@ -4,6 +4,30 @@ All notable changes to Kazetsumi are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **PDF download format.** Choose Images or PDF in More > Content > Download format. PDF mode
+  downloads pages into a private temporary folder, writes one `.pdf` file per chapter to the
+  download folder, and skips indexing individual page images so the gallery stays uncluttered.
+  The built-in reader, thumbnails, Share as PDF/CBZ, and Send to Kazeko all support PDF chapters.
+- **Chapter release dates.** Show chapter publication dates on manga detail pages and link
+  chapter lists when provided by the source pack or engine, plus download dates in Library.
+- **Manga bookmarks.** Bookmark manga from detail pages to save them in Library without
+  downloading chapters first, filter Library by All / Bookmarked / Downloaded, and keep
+  bookmarked titles even when downloaded chapters are deleted.
+- **Online chapter reader and reading progress.** Read chapters directly from manga detail pages
+  and link chapter lists (offline when already downloaded, or online through the engine), with
+  automatic read tracking and Mark as read / unread in Library.
+
+### Fixed
+
+- **Missing downloads in Library or Download folder.** Clamp overly long manga/chapter titles to
+  fit Android storage filename limits, ignore stale download-archive entries when a chapter folder
+  was deleted before re-downloading, and report an error if zero pages are saved instead of
+  silently dropping the chapter.
+
 ## [v0.1.0] - 2026-12-11
 
 Initial release.
