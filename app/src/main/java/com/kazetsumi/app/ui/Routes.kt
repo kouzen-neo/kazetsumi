@@ -18,13 +18,19 @@ object Routes {
     const val ARG_URL = "url"
     const val ARG_KEY = "key"
     const val ARG_DIR = "dir"
+    const val ARG_PDF = "pdf"
+    const val ARG_TITLE = "title"
+    const val ARG_CHAPTER_URL = "chapter_url"
+    const val ARG_MANGA_KEY = "manga_key"
 
     const val ARG_SOURCE = "source"
     const val MANGA = "manga/{$ARG_SOURCE}/{$ARG_ID}"
     const val CHAPTERS = "chapters?$ARG_URL={$ARG_URL}"
     const val BROWSER = "browser?$ARG_URL={$ARG_URL}"
     const val LIBRARY_DETAIL = "library/{$ARG_KEY}"
-    const val READER = "reader?$ARG_DIR={$ARG_DIR}"
+    const val READER =
+        "reader?$ARG_DIR={$ARG_DIR}&$ARG_PDF={$ARG_PDF}&$ARG_URL={$ARG_URL}" +
+            "&$ARG_TITLE={$ARG_TITLE}&$ARG_CHAPTER_URL={$ARG_CHAPTER_URL}&$ARG_MANGA_KEY={$ARG_MANGA_KEY}"
 
     val TABS = listOf(LIBRARY, BROWSE, DOWNLOADS, MORE)
 
@@ -39,5 +45,17 @@ object Routes {
 
     fun libraryDetail(key: String) = "library/${Uri.encode(key)}"
 
-    fun reader(directory: String) = "reader?$ARG_DIR=${Uri.encode(directory)}"
+    fun reader(
+        directory: String = "",
+        pdfPath: String = "",
+        onlineUrl: String = "",
+        title: String = "",
+        chapterUrl: String = "",
+        mangaKey: String = "",
+    ) = "reader?$ARG_DIR=${Uri.encode(directory)}" +
+        "&$ARG_PDF=${Uri.encode(pdfPath)}" +
+        "&$ARG_URL=${Uri.encode(onlineUrl)}" +
+        "&$ARG_TITLE=${Uri.encode(title)}" +
+        "&$ARG_CHAPTER_URL=${Uri.encode(chapterUrl)}" +
+        "&$ARG_MANGA_KEY=${Uri.encode(mangaKey)}"
 }

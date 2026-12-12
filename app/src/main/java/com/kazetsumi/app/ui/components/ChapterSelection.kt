@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,12 +32,14 @@ import androidx.core.content.ContextCompat
 import com.kazetsumi.app.R
 import com.kazetsumi.app.ui.theme.Dimens
 
-/** One selectable chapter line. */
+/** One selectable chapter line, with an optional Read button and read-state dimming. */
 @Composable
 fun ChapterSelectRow(
     label: String,
     details: String,
     selected: Boolean,
+    read: Boolean = false,
+    onRead: (() -> Unit)? = null,
     onToggle: () -> Unit,
 ) {
     Row(
@@ -44,9 +48,19 @@ fun ChapterSelectRow(
     ) {
         Checkbox(checked = selected, onCheckedChange = { onToggle() })
         Column(Modifier.weight(1f)) {
-            Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                label,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                color = if (read) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+            )
             if (details.isNotEmpty()) {
                 Text(details, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (onRead != null) {
+            IconButton(onClick = onRead) {
+                Icon(Icons.AutoMirrored.Rounded.MenuBook, stringResource(R.string.read_chapter))
             }
         }
     }

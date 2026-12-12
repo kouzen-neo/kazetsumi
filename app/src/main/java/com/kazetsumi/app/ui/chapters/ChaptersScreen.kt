@@ -29,11 +29,13 @@ import com.kazetsumi.app.engine.ChapterInfo
 import com.kazetsumi.app.engine.ChapterList
 import com.kazetsumi.app.library.MangaRef
 import com.kazetsumi.app.ui.components.CenteredLoading
+import com.kazetsumi.app.ui.components.ChapterDate
 import com.kazetsumi.app.ui.components.ChapterSelectRow
 import com.kazetsumi.app.ui.components.DownloadSelectionButton
 import com.kazetsumi.app.ui.components.ErrorBlock
 import com.kazetsumi.app.ui.components.LocalAppMessages
 import com.kazetsumi.app.ui.components.SelectionHeader
+import com.kazetsumi.app.ui.components.appContainer
 import com.kazetsumi.app.ui.components.appViewModel
 import com.kazetsumi.app.ui.components.chapterLabeler
 import com.kazetsumi.app.ui.components.screenContentPadding
@@ -122,12 +124,16 @@ class ChaptersViewModel(
 fun ChaptersScreen(
     url: String,
     onBack: () -> Unit,
+    onReadChapter: (chapterUrl: String, label: String, mangaKey: String) -> Unit,
 ) {
+    val container = appContainer()
     val viewModel = appViewModel(key = "chapters-$url") { ChaptersViewModel(it, url) }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val readUrls by container.library.readUrls.collectAsStateWithLifecycle()
     val labeler = chapterLabeler()
     val label = { chapter: ChapterInfo -> labeler("", chapter.number, chapter.title) }
     val list = state.list
+    val mangaKey = list?.let { MangaRef.keyFor(it.site, url) }.orEmpty()
     val resources = LocalResources.current
     val messages = LocalAppMessages.current
     LaunchedEffect(list) { if (list != null) viewModel.queueSingleChapter(label) }
@@ -170,19 +176,27 @@ fun ChaptersScreen(
                 item { Text(stringResource(R.string.error_not_found), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             items(list.chapters, key = { it.url }) { chapter ->
+                val chapterTitle = label(chapter)
+                val date = ChapterDate.format(chapter.publishedAt)
                 val details =
                     listOf(
                         chapter.language.uppercase(),
-                        if (chapter.pageCount >
-                            0
-                        ) {
+                        if (chapter.pageCount > 0) {
                             pluralStringResource(R.plurals.pages_label, chapter.pageCount, chapter.pageCount)
                         } else {
                             ""
                         },
+                        date,
                     ).filter { it.isNotEmpty() }
                         .joinToString(" · ")
-                ChapterSelectRow(label(chapter), details, chapter.url in state.selected) { viewModel.toggle(chapter.url) }
+                ChapterSelectRow(
+                    label = chapterTitle,
+                    details = details,
+                    selected = chapter.url in state.selected,
+                    read = chapter.url in readUrls,
+                    onRead = { onReadChapter(chapter.url, chapterTitle, mangaKey) },
+                    onToggle = { viewModel.toggle(chapter.url) },
+                )
             }
         }
     }

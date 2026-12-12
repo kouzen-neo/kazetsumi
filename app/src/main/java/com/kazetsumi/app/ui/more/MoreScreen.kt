@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -162,6 +163,12 @@ private fun AppearanceGroup() {
 private fun ContentGroup() {
     val settings = appContainer().settings
     val language by settings.language.flow.collectAsStateWithLifecycle()
+    val downloadFormat by settings.downloadFormat.flow.collectAsStateWithLifecycle()
+    val formats =
+        listOf(
+            Settings.FORMAT_IMAGES to stringResource(R.string.format_images),
+            Settings.FORMAT_PDF to stringResource(R.string.format_pdf),
+        )
     val languages =
         Settings.CHAPTER_LANGUAGES.map { code ->
             code to if (code.isEmpty()) stringResource(R.string.language_all_short) else LANGUAGE_LABELS.getValue(code)
@@ -179,6 +186,16 @@ private fun ContentGroup() {
                         settings.saveToDownloads,
                     )
                 }
+            }
+            add {
+                ChoiceRow(
+                    Icons.Rounded.PictureAsPdf,
+                    R.string.download_format_title,
+                    formats,
+                    downloadFormat,
+                    settings.downloadFormat,
+                    summary = R.string.download_format_summary,
+                )
             }
             add { ChoiceRow(Icons.Rounded.Translate, R.string.language_title, languages, language, settings.language) }
         }
@@ -310,10 +327,11 @@ private fun ChoiceRow(
     options: List<Pair<String, String>>,
     selected: String,
     setting: StringSetting,
+    summary: Int? = null,
 ) {
     val haptic = LocalHapticFeedback.current
     Column {
-        SettingsRow(icon, stringResource(title))
+        SettingsRow(icon, stringResource(title), summary = summary?.let { stringResource(it) })
         // A few choices fit one row of equal buttons; a long list (languages) wraps as chips.
         if (options.size <= SEGMENTED_MAX) {
             SegmentedChoice(

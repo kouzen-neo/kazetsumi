@@ -95,16 +95,25 @@ class MangaDetailViewModel(
 
     fun selectAll(all: Boolean) = _state.update { s -> s.copy(selected = if (all) s.chapters.map { it.url }.toSet() else emptySet()) }
 
+    fun mangaRef(): MangaRef? {
+        val summary = _state.value.details?.summary ?: return null
+        return MangaRef(MangaRef.keyFor(sourceKey, summary.url), summary.title, sourceKey, summary.url, summary.coverUrl)
+    }
+
+    suspend fun toggleBookmark(): Boolean? {
+        val ref = mangaRef() ?: return null
+        return container.library.toggleBookmark(ref, sourceId = id)
+    }
+
     /** Queues the selected chapters, oldest first; returns how many were added. */
     fun download(label: (SourceChapter) -> String): Int {
         val current = _state.value
-        val summary = current.details?.summary ?: return 0
-        val ref = MangaRef(MangaRef.keyFor(sourceKey, summary.url), summary.title, sourceKey, summary.url, summary.coverUrl)
+        val ref = mangaRef() ?: return 0
         val requests =
             current.chapters
                 .filter { it.url in current.selected }
                 .reversed()
-                .map { DownloadRequest(it.url, label(it), ref) }
+                .map { DownloadRequest(it.url, label(it), ref, sourceId = id) }
         container.enqueue(requests)
         _state.update { it.copy(selected = emptySet()) }
         return requests.size
