@@ -79,9 +79,14 @@ passed to gallery-dl for logins and Cloudflare.
 - gallery-dl skips existing files, so a download resumes after a kill or a network loss. If a
   chapter folder was deleted, stale download-archive entries are ignored so re-downloading writes
   its files again.
-- Download format can be set to **Images** or **PDF**: PDF mode stages images in private cache,
-  packs them into one `.pdf` file in the download folder, indexes only the PDF, and removes the
-  staged images so individual pages never clutter the gallery.
+- Download format can be set to **Images**, **PDF** (Original / Balanced / Compact scaling), or
+  **CBZ**: PDF and CBZ modes stage images in private cache, pack them into one `.pdf` or `.cbz`
+  file in the download folder, index only that file, and remove the staged images so individual
+  pages never clutter the gallery.
+- Parallel downloads (1–3) distribute chapters across separate WorkManager chains; failed or
+  cancelled items keep their request metadata for one-tap Retry.
+- Optional background new-chapter checks (`UpdatesWorker`) run periodically for bookmarked
+  native-source titles and can also be triggered by pull-to-refresh in Library.
 - Notifications show progress, then Open or the failure reason with Retry.
 
 ## Engine updates

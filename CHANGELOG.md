@@ -4,6 +4,25 @@ All notable changes to Kazetsumi are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Reader upgrades.** Switch between Webtoon, Manga (Paged RTL), and Paged (LTR) modes, double-tap
+  and pinch to zoom, keep screen on, adjust reader brightness, jump with the page slider, resume
+  from the last read page, preload upcoming online pages, and step to Previous / Next chapters.
+- **Library search, sort, categories, and update checks.** Search and sort Library (Recent, A–Z,
+  Unread), tag manga as Reading / To translate / Completed, pull to refresh bookmarked manga for
+  new chapters, and optionally enable periodic background checks.
+- **CBZ downloads, PDF quality, and Merge volume.** Download chapters directly as CBZ (no gallery
+  clutter), choose PDF quality (Original / Balanced / Compact), and merge multiple selected
+  chapters in Library into a single PDF or CBZ volume.
+- **Downloads Retry and parallel queues.** Retry failed or cancelled chapters in one tap and choose
+  1–3 parallel downloads in More > Content.
+- **App update checker, broken-source report, and language extra.** Check GitHub Releases for newer
+  app versions in More > About, open the broken-source report template from source errors or More >
+  Sources, and include the chapter's source language extra when sharing to a translator app.
+
 ## [v0.2.0] - 2026-12-13
 
 ### Added
