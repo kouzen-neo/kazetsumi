@@ -10,6 +10,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,6 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
@@ -40,6 +42,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -70,7 +73,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kazetsumi.app.R
 import com.kazetsumi.app.library.LibraryChapter
 import com.kazetsumi.app.library.LibraryManga
+import com.kazetsumi.app.library.LibraryStore
 import com.kazetsumi.app.library.MangaRef
+import com.kazetsumi.app.library.PdfQuality
 import com.kazetsumi.app.share.ShareActions
 import com.kazetsumi.app.ui.components.ChapterDate
 import com.kazetsumi.app.ui.components.Cover
@@ -136,11 +141,31 @@ fun LibraryDetailScreen(
         format: ShareActions.ExportFormat,
     ) {
         val title = manga?.title.orEmpty()
+        val quality = PdfQuality.fromSetting(container.settings.pdfQuality.value)
         scope.launch {
             try {
-                ShareActions.shareChapters(context, chapters.map { it to "$title ${it.label}" }, format)
+                ShareActions.shareChapters(context, chapters.map { it to "$title ${it.label}" }, format, quality)
             } catch (e: IOException) {
                 Log.w(TAG, "Export failed", e)
+                messages.show(resources.getString(R.string.export_failed, e.message.orEmpty()))
+            }
+        }
+    }
+
+    fun mergeAndShare(
+        chapters: List<LibraryChapter>,
+        format: ShareActions.ExportFormat,
+    ) {
+        val title = manga?.title.orEmpty()
+        val quality = PdfQuality.fromSetting(container.settings.pdfQuality.value)
+        // Chapters are stored newest-first; merge oldest-first so pages read in volume order.
+        val ordered = chapters.reversed()
+        val name = "$title (${ordered.size} chapters)"
+        scope.launch {
+            try {
+                ShareActions.mergeAndShareChapters(context, ordered, name, format, quality)
+            } catch (e: IOException) {
+                Log.w(TAG, "Merge export failed", e)
                 messages.show(resources.getString(R.string.export_failed, e.message.orEmpty()))
             }
         }
@@ -205,6 +230,34 @@ fun LibraryDetailScreen(
                             share(picked, ShareActions.ExportFormat.PDF)
                             selected = emptySet()
                         }) { Icon(Icons.Rounded.PictureAsPdf, stringResource(R.string.share_pdf)) }
+                        if (picked.size > 1) {
+                            var mergeMenu by remember { mutableStateOf(false) }
+                            Box {
+                                IconButton(onClick = { mergeMenu = true }) {
+                                    Icon(Icons.AutoMirrored.Rounded.LibraryBooks, stringResource(R.string.merge_volume))
+                                }
+                                DropdownMenu(expanded = mergeMenu, onDismissRequest = { mergeMenu = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.merge_as_pdf)) },
+                                        leadingIcon = { Icon(Icons.Rounded.PictureAsPdf, null) },
+                                        onClick = {
+                                            mergeMenu = false
+                                            mergeAndShare(picked, ShareActions.ExportFormat.PDF)
+                                            selected = emptySet()
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.merge_as_cbz)) },
+                                        leadingIcon = { Icon(Icons.Rounded.Archive, null) },
+                                        onClick = {
+                                            mergeMenu = false
+                                            mergeAndShare(picked, ShareActions.ExportFormat.CBZ)
+                                            selected = emptySet()
+                                        },
+                                    )
+                                }
+                            }
+                        }
                         IconButton(onClick = {
                             delete(picked)
                             selected = emptySet()
@@ -261,6 +314,7 @@ fun LibraryDetailScreen(
                 Header(
                     manga = manga,
                     hasNativeSource = hasNativeSource,
+                    onCategory = { cat -> scope.launch { library.setCategory(manga.key, cat) } },
                     onBrowseChapters = {
                         if (hasNativeSource) {
                             onOpenSource(manga.site, manga.sourceId)
@@ -321,33 +375,55 @@ private fun siteName(site: String) = SITE_NAMES[site.lowercase()] ?: site.replac
 private fun Header(
     manga: LibraryManga,
     hasNativeSource: Boolean,
+    onCategory: (String) -> Unit,
     onBrowseChapters: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(Dimens.SpaceL)) {
-        Cover(
-            manga.coverUrl ?: manga.chapters.firstOrNull()?.let { chapterThumbnail(context, it) },
-            Modifier.width(Dimens.DetailCoverWidth),
-        )
-        Column(verticalArrangement = Arrangement.spacedBy(Dimens.SpaceS)) {
-            Text(manga.title, style = MaterialTheme.typography.headlineSmall, maxLines = TITLE_MAX_LINES, overflow = TextOverflow.Ellipsis)
-            Text(
-                listOf(
-                    siteName(manga.site),
-                    if (manga.chapters.isEmpty() && manga.bookmarked) {
-                        stringResource(R.string.bookmarked_label)
-                    } else {
-                        pluralStringResource(R.plurals.chapter_count, manga.chapters.size, manga.chapters.size)
-                    },
-                ).filter { it.isNotEmpty() }.joinToString(" · "),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Dimens.SpaceM)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.SpaceL)) {
+            Cover(
+                manga.coverUrl ?: manga.chapters.firstOrNull()?.let { chapterThumbnail(context, it) },
+                Modifier.width(Dimens.DetailCoverWidth),
             )
-            if (hasNativeSource || manga.url.isNotEmpty()) {
-                FilledTonalButton(onClick = onBrowseChapters) {
-                    Text(stringResource(if (hasNativeSource) R.string.browse_chapters else R.string.check_new_chapters))
+            Column(verticalArrangement = Arrangement.spacedBy(Dimens.SpaceS)) {
+                Text(
+                    manga.title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    maxLines = TITLE_MAX_LINES,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    listOf(
+                        siteName(manga.site),
+                        if (manga.chapters.isEmpty() && manga.bookmarked) {
+                            stringResource(R.string.bookmarked_label)
+                        } else {
+                            pluralStringResource(R.plurals.chapter_count, manga.chapters.size, manga.chapters.size)
+                        },
+                    ).filter { it.isNotEmpty() }.joinToString(" · "),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (hasNativeSource || manga.url.isNotEmpty()) {
+                    FilledTonalButton(onClick = onBrowseChapters) {
+                        Text(stringResource(if (hasNativeSource) R.string.browse_chapters else R.string.check_new_chapters))
+                    }
                 }
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimens.SpaceS)) {
+            listOf(
+                LibraryStore.CATEGORY_READING to R.string.category_reading,
+                LibraryStore.CATEGORY_TO_TRANSLATE to R.string.category_to_translate,
+                LibraryStore.CATEGORY_COMPLETED to R.string.category_completed,
+            ).forEach { (cat, labelRes) ->
+                val active = manga.category == cat
+                FilterChip(
+                    selected = active,
+                    onClick = { onCategory(if (active) LibraryStore.CATEGORY_NONE else cat) },
+                    label = { Text(stringResource(labelRes)) },
+                )
             }
         }
     }
@@ -380,7 +456,7 @@ private fun ChapterCard(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Dimens.SpaceM),
     ) {
-        val thumbnail = remember(chapter.directory, chapter.pdfPath) { chapterThumbnail(context, chapter) }
+        val thumbnail = remember(chapter.directory, chapter.pdfPath, chapter.cbzPath) { chapterThumbnail(context, chapter) }
         Cover(thumbnail, Modifier.width(Dimens.DownloadCover))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Dimens.SpaceXs)) {
             Text(
@@ -393,7 +469,11 @@ private fun ChapterCard(
             val info =
                 listOf(
                     pluralStringResource(R.plurals.pages_label, chapter.pages, chapter.pages),
-                    if (chapter.isPdf) stringResource(R.string.format_pdf) else "",
+                    when {
+                        chapter.isPdf -> stringResource(R.string.format_pdf)
+                        chapter.isCbz -> stringResource(R.string.format_cbz)
+                        else -> ""
+                    },
                     ChapterDate.format(chapter.downloadedAt),
                     if (isRead) stringResource(R.string.chapter_read_badge) else "",
                 ).filter { it.isNotEmpty() }.joinToString(" · ")

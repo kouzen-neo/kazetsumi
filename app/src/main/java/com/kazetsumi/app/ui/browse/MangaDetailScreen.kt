@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -93,6 +94,9 @@ fun MangaDetailScreen(
             ?.let { MangaRef.keyFor(source, it.url) }
             .orEmpty()
     val bookmarked = libraryManga.any { it.key == mangaKey && it.bookmarked }
+    LaunchedEffect(mangaKey) {
+        if (mangaKey.isNotEmpty()) container.library.clearNewChapters(mangaKey)
+    }
     if (pickSite && title != null) {
         OtherSitePicker(
             title = title,

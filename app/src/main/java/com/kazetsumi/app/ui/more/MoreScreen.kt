@@ -18,12 +18,15 @@ import androidx.compose.material.icons.rounded.Cookie
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Wifi
@@ -48,7 +51,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kazetsumi.app.BuildConfig
 import com.kazetsumi.app.R
 import com.kazetsumi.app.download.DownloadPaths
+import com.kazetsumi.app.engine.AppUpdateResult
 import com.kazetsumi.app.engine.EngineUpdateResult
+import com.kazetsumi.app.library.LibraryUpdates
 import com.kazetsumi.app.settings.BooleanSetting
 import com.kazetsumi.app.settings.Settings
 import com.kazetsumi.app.settings.StringSetting
@@ -108,7 +113,7 @@ fun MoreScreen(onSupportedSites: () -> Unit) {
             item { ContentGroup() }
             item { SourcesGroup() }
             item { EngineGroup(state, viewModel, onSupportedSites) }
-            item { AboutGroup() }
+            item { AboutGroup(state, viewModel) }
         }
     }
 }
@@ -161,14 +166,27 @@ private fun AppearanceGroup() {
 
 @Composable
 private fun ContentGroup() {
-    val settings = appContainer().settings
+    val container = appContainer()
+    val settings = container.settings
+    val context = LocalContext.current
     val language by settings.language.flow.collectAsStateWithLifecycle()
     val downloadFormat by settings.downloadFormat.flow.collectAsStateWithLifecycle()
+    val pdfQuality by settings.pdfQuality.flow.collectAsStateWithLifecycle()
+    val parallelDownloads by settings.parallelDownloads.flow.collectAsStateWithLifecycle()
+    val checkUpdates by settings.checkUpdates.flow.collectAsStateWithLifecycle()
     val formats =
         listOf(
             Settings.FORMAT_IMAGES to stringResource(R.string.format_images),
             Settings.FORMAT_PDF to stringResource(R.string.format_pdf),
+            Settings.FORMAT_CBZ to stringResource(R.string.format_cbz),
         )
+    val pdfQualities =
+        listOf(
+            Settings.PDF_ORIGINAL to stringResource(R.string.pdf_quality_original),
+            Settings.PDF_BALANCED to stringResource(R.string.pdf_quality_balanced),
+            Settings.PDF_COMPACT to stringResource(R.string.pdf_quality_compact),
+        )
+    val parallelChoices = listOf("1" to "1", "2" to "2", "3" to "3")
     val languages =
         Settings.CHAPTER_LANGUAGES.map { code ->
             code to if (code.isEmpty()) stringResource(R.string.language_all_short) else LANGUAGE_LABELS.getValue(code)
@@ -195,6 +213,38 @@ private fun ContentGroup() {
                     downloadFormat,
                     settings.downloadFormat,
                     summary = R.string.download_format_summary,
+                )
+            }
+            add {
+                ChoiceRow(
+                    Icons.Rounded.HighQuality,
+                    R.string.pdf_quality_title,
+                    pdfQualities,
+                    pdfQuality,
+                    settings.pdfQuality,
+                    summary = R.string.pdf_quality_summary,
+                )
+            }
+            add {
+                ChoiceRow(
+                    Icons.Rounded.Speed,
+                    R.string.parallel_downloads_title,
+                    parallelChoices,
+                    parallelDownloads,
+                    settings.parallelDownloads,
+                    summary = R.string.parallel_downloads_summary,
+                )
+            }
+            add {
+                SettingsSwitchRow(
+                    Icons.Rounded.NotificationsActive,
+                    stringResource(R.string.check_updates_title),
+                    checkUpdates,
+                    onCheckedChange = { enabled ->
+                        settings.checkUpdates.set(enabled)
+                        LibraryUpdates.syncSchedule(context, enabled, settings.wifiOnly.value)
+                    },
+                    summary = stringResource(R.string.check_updates_summary),
                 )
             }
             add { ChoiceRow(Icons.Rounded.Translate, R.string.language_title, languages, language, settings.language) }
@@ -265,7 +315,10 @@ private fun EngineGroup(
 private const val SOURCE_CODE_URL = "https://github.com/kouzen-neo/kazetsumi"
 
 @Composable
-private fun AboutGroup() {
+private fun AboutGroup(
+    state: MoreState,
+    viewModel: MoreViewModel,
+) {
     val context = LocalContext.current
     val saveToDownloads by appContainer()
         .settings.saveToDownloads.flow
@@ -274,11 +327,39 @@ private fun AboutGroup() {
         stringResource(R.string.section_about),
         listOf(
             {
-                SettingsRow(
-                    Icons.Rounded.Info,
-                    stringResource(R.string.about_version, BuildConfig.VERSION_NAME),
-                    summary = stringResource(R.string.about_licences),
-                )
+                Column {
+                    SettingsRow(
+                        Icons.Rounded.Info,
+                        stringResource(R.string.about_version, BuildConfig.VERSION_NAME),
+                        summary = stringResource(R.string.about_licences),
+                    )
+                    Column(
+                        Modifier.padding(start = Dimens.SettingsTextInset, end = Dimens.SettingsRowPadding, bottom = Dimens.SpaceL),
+                        verticalArrangement = Arrangement.spacedBy(Dimens.SpaceS),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Dimens.SpaceS)) {
+                            FilledTonalButton(onClick = viewModel::checkAppUpdate, enabled = !state.checkingAppUpdate) {
+                                Text(
+                                    stringResource(
+                                        if (state.checkingAppUpdate) R.string.app_update_checking else R.string.app_update_check,
+                                    ),
+                                )
+                            }
+                            val available = state.appUpdateResult as? AppUpdateResult.Available
+                            if (available != null) {
+                                TextButton(
+                                    onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, available.url.toUri())) },
+                                ) { Text(stringResource(R.string.app_update_download)) }
+                            }
+                        }
+                        when (val res = state.appUpdateResult) {
+                            is AppUpdateResult.UpToDate -> Muted(stringResource(R.string.app_update_up_to_date, res.version))
+                            is AppUpdateResult.Available -> Muted(stringResource(R.string.app_update_available, res.version))
+                            is AppUpdateResult.Failed -> ErrorLine(stringResource(R.string.app_update_failed, res.message))
+                            null -> Unit
+                        }
+                    }
+                }
             },
             {
                 SettingsRow(

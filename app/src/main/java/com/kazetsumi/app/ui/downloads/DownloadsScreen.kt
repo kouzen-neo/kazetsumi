@@ -18,6 +18,7 @@ import androidx.compose.material.icons.rounded.ClearAll
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -54,7 +55,8 @@ import com.kazetsumi.app.ui.theme.Dimens
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DownloadsScreen() {
-    val scheduler = appContainer().scheduler
+    val container = appContainer()
+    val scheduler = container.scheduler
     val flow = remember { scheduler.items() }
     val items by flow.collectAsStateWithLifecycle(emptyList())
     Scaffold(
@@ -83,7 +85,12 @@ fun DownloadsScreen() {
             verticalArrangement = Arrangement.spacedBy(Dimens.SpaceS),
         ) {
             items(items, key = { it.id }) { item ->
-                DownloadRow(item, onCancel = { scheduler.cancel(item.id) }, modifier = Modifier.animateItem())
+                DownloadRow(
+                    item = item,
+                    onCancel = { scheduler.cancel(item.id) },
+                    onRetry = item.request?.let { req -> { container.enqueue(listOf(req)) } },
+                    modifier = Modifier.animateItem(),
+                )
             }
         }
     }
@@ -94,6 +101,7 @@ fun DownloadsScreen() {
 private fun DownloadRow(
     item: DownloadItem,
     onCancel: () -> Unit,
+    onRetry: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val state = item.state
@@ -136,6 +144,8 @@ private fun DownloadRow(
         }
         if (state.active) {
             IconButton(onClick = onCancel) { Icon(Icons.Rounded.Close, stringResource(R.string.cancel)) }
+        } else if (state.retryable && onRetry != null) {
+            IconButton(onClick = onRetry) { Icon(Icons.Rounded.Refresh, stringResource(R.string.retry)) }
         }
     }
 }
