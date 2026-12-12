@@ -4,7 +4,7 @@ All notable changes to Kazetsumi are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [v0.2.0] - 2026-12-13
 
 ### Added
 
@@ -20,6 +20,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Online chapter reader and reading progress.** Read chapters directly from manga detail pages
   and link chapter lists (offline when already downloaded, or online through the engine), with
   automatic read tracking and Mark as read / unread in Library.
+- **Backward-compatible source packs.** Supports source pack API 1 and API 2 so previously
+  installed API 1 packs keep working until updated to the newest pack.
 
 ### Fixed
 
