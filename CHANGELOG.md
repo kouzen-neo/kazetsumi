@@ -23,6 +23,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   app versions in More > About, open the broken-source report template from source errors or More >
   Sources, and include the chapter's source language extra when sharing to a translator app.
 
+### Fixed
+
+- **In-app browser DoH reliability.** Automatically retry main-frame GET requests once on transient
+  500/502/503/504 origin errors, and extend DoH rerouting to a host's subdomains so gallery images
+  and sub-resources do not fail on first load.
+
 ## [v0.2.0] - 2026-12-13
 
 ### Added

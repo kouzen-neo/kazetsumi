@@ -31,55 +31,105 @@ class DohWebFetcher(
 ) {
     private val rerouted = ConcurrentHashMap.newKeySet<String>()
 
-    fun isRerouted(host: String?) = host != null && host in rerouted
+    fun isRerouted(host: String?): Boolean {
+        val lower = host?.lowercase() ?: return false
+        return rerouted.any { lower == it || lower.endsWith(".$it") }
+    }
 
     /** Sends [host] through DoH from now on; false if it already was. */
     fun reroute(host: String): Boolean {
-        val added = rerouted.add(host)
+        val added = rerouted.add(host.lowercase())
         if (added) Log.i(TAG, "Rerouting $host through DNS-over-HTTPS")
         return added
     }
 
     /** Lets [host] load normally again (for a retry after turning on a VPN, for example). */
     fun forget(host: String) {
-        rerouted.remove(host)
+        rerouted.remove(host.lowercase())
     }
 
     /** The response for [request], or null to let WebView load it itself. */
     fun fetch(request: WebResourceRequest): WebResourceResponse? {
         if (request.method != "GET") return null
-        var url = request.url.toString().toHttpUrlOrNull() ?: return null
+        val startUrl = request.url.toString().toHttpUrlOrNull() ?: return null
         val headers = forwardedHeaders(request.requestHeaders)
+        val attempts = if (request.isForMainFrame) MAIN_FRAME_ATTEMPTS else 1
+        var lastResponse: Response? = null
         return try {
-            repeat(MAX_REDIRECTS) {
-                val response =
-                    client()
-                        .newCall(
-                            Request
-                                .Builder()
-                                .url(url)
-                                .headers(headers.withCookies(url.toString()))
-                                .build(),
-                        ).execute()
-                storeCookies(url.toString(), response)
-                val location = response.header("Location")?.let { url.resolve(it) }
-                if (request.isForMainFrame && response.header(CF_MITIGATED) == CF_CHALLENGE) {
-                    Log.i(TAG, "Cloudflare check on ${url.host}; DoH mode cannot pass it")
-                    response.close()
-                    return null
+            for (attempt in 1..attempts) {
+                lastResponse?.close()
+                lastResponse = null
+                val result = fetchOnce(startUrl, headers, request.isForMainFrame)
+                when (result) {
+                    is FetchOutcome.Web -> return result.response
+                    is FetchOutcome.None -> return null
+                    is FetchOutcome.Raw -> {
+                        if (result.response.code in TRANSIENT_SERVER_ERRORS && attempt < attempts) {
+                            Log.i(TAG, "Retrying ${startUrl.host} after HTTP ${result.response.code}")
+                            result.response.close()
+                            Thread.sleep(RETRY_DELAY_MS)
+                            continue
+                        }
+                        lastResponse = result.response
+                        return toWebResponse(result.response)
+                    }
                 }
-                if (response.code !in REDIRECT_CODES) return toWebResponse(response)
-                response.close()
-                if (location == null) return null
-                if (request.isForMainFrame) return redirectPage(location.toString())
-                url = location
             }
-            Log.w(TAG, "Too many redirects for ${request.url.host}")
             null
         } catch (e: IOException) {
+            lastResponse?.close()
             Log.d(TAG, "DoH fetch failed for ${request.url.host}: ${e.message}")
             null
+        } catch (_: InterruptedException) {
+            lastResponse?.close()
+            Thread.currentThread().interrupt()
+            null
         }
+    }
+
+    private sealed interface FetchOutcome {
+        data class Web(
+            val response: WebResourceResponse,
+        ) : FetchOutcome
+
+        data class Raw(
+            val response: Response,
+        ) : FetchOutcome
+
+        data object None : FetchOutcome
+    }
+
+    private fun fetchOnce(
+        startUrl: okhttp3.HttpUrl,
+        headers: Headers,
+        isMainFrame: Boolean,
+    ): FetchOutcome {
+        var url = startUrl
+        repeat(MAX_REDIRECTS) {
+            val response =
+                client()
+                    .newCall(
+                        Request
+                            .Builder()
+                            .url(url)
+                            .headers(headers.withCookies(url.toString()))
+                            .build(),
+                    ).execute()
+            storeCookies(url.toString(), response)
+            val location = response.header("Location")?.let { url.resolve(it) }
+            if (isMainFrame && response.header(CF_MITIGATED) == CF_CHALLENGE) {
+                Log.i(TAG, "Cloudflare check on ${url.host}; DoH mode cannot pass it")
+                response.close()
+                return FetchOutcome.None
+            }
+            if (response.code !in REDIRECT_CODES) return FetchOutcome.Raw(response)
+            response.close()
+            if (location == null) return FetchOutcome.None
+            if (isMainFrame) return FetchOutcome.Web(redirectPage(location.toString()))
+            url = location
+        }
+        Log.w(TAG, "Too many redirects for ${startUrl.host}")
+        return FetchOutcome.None
     }
 
     private fun Headers.withCookies(url: String): Headers {
@@ -105,7 +155,7 @@ class DohWebFetcher(
                 .names()
                 .filter { it.lowercase() !in DROPPED_RESPONSE_HEADERS }
                 .associateWith { response.headers(it).joinToString(", ") }
-        val reason = response.message.ifBlank { DEFAULT_REASON }
+        val reason = response.message.ifBlank { "HTTP ${response.code}" }
         return WebResourceResponse(mime, charset, response.code, reason, headers, body.byteStream())
     }
 
@@ -126,13 +176,17 @@ class DohWebFetcher(
     private companion object {
         const val TAG = "DohWebFetcher"
         const val MAX_REDIRECTS = 10
+        const val MAIN_FRAME_ATTEMPTS = 2
+        const val RETRY_DELAY_MS = 400L
         const val DEFAULT_MIME = "application/octet-stream"
-        const val DEFAULT_REASON = "OK"
         const val CF_MITIGATED = "cf-mitigated"
         const val CF_CHALLENGE = "challenge"
 
         /** WebResourceResponse refuses every 3xx status, so these never reach WebView. */
         val REDIRECT_CODES = 300..399
+
+        /** Transient origin errors retried once on main-frame GET requests. */
+        val TRANSIENT_SERVER_ERRORS = setOf(500, 502, 503, 504)
 
         /**
          * OkHttp handles compression and cookies itself; conditional headers are dropped so the
