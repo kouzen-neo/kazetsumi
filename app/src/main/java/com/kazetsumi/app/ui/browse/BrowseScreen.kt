@@ -44,6 +44,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kazetsumi.app.R
+import com.kazetsumi.app.library.MangaRef
 import com.kazetsumi.app.ui.components.CoverTile
 import com.kazetsumi.app.ui.components.ErrorBlock
 import com.kazetsumi.app.ui.components.ScreenHeader
@@ -72,6 +73,15 @@ fun BrowseScreen(
     val sources = container.sources
     val sourceName = container.source(state.source)?.name.orEmpty()
     val pack by container.packs.pack.collectAsStateWithLifecycle()
+    val libraryManga by container.library.manga.collectAsStateWithLifecycle()
+    // Browse ids of manga already in the Library (bookmarked or with downloaded chapters).
+    val inLibrary =
+        remember(libraryManga, state.source) {
+            libraryManga
+                .filter { it.site == state.source && (it.bookmarked || it.chapters.isNotEmpty()) }
+                .flatMap { listOf(it.sourceId, it.key) }
+                .toSet()
+        }
     val grid = rememberLazyGridState()
     val nearEnd by remember {
         derivedStateOf {
@@ -158,6 +168,12 @@ fun BrowseScreen(
                     subtitle = if (licensed) stringResource(R.string.licensed_badge) else null,
                     onClick = { onOpenManga(state.source, manga.id) },
                     dimmed = licensed,
+                    badge =
+                        if (manga.id in inLibrary || MangaRef.keyFor(state.source, manga.url) in inLibrary) {
+                            stringResource(R.string.in_library_badge)
+                        } else {
+                            null
+                        },
                 )
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
