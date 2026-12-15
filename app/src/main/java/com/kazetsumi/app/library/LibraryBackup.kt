@@ -76,7 +76,12 @@ object LibraryBackup {
         for (saved in backup) {
             if (saved.key.isEmpty()) continue
             val present = byKey[saved.key]
-            val known = present?.chapters.orEmpty().map { it.url }.toSet()
+            val known =
+                present
+                    ?.chapters
+                    .orEmpty()
+                    .map { it.url }
+                    .toSet()
             val restoredChapters = saved.chapters.filter { it.url !in known && exists(it) }
             addedChapters += restoredChapters.size
             if (present == null) {

@@ -10,16 +10,22 @@ object VolumeKeys {
     @Volatile
     var handler: ((Int) -> Unit)? = null
 
-    /** Returns true when the key was used, so the system volume does not change. */
-    fun dispatch(event: KeyEvent): Boolean {
+    /**
+     * Turns a page on key down; returns true for both key down and key up while the reader wants
+     * the keys, so the system volume does not change.
+     */
+    fun onKey(
+        keyCode: Int,
+        pressed: Boolean,
+    ): Boolean {
         val current = handler ?: return false
         val step =
-            when (event.keyCode) {
+            when (keyCode) {
                 KeyEvent.KEYCODE_VOLUME_DOWN -> 1
                 KeyEvent.KEYCODE_VOLUME_UP -> -1
                 else -> return false
             }
-        if (event.action == KeyEvent.ACTION_DOWN) current(step)
+        if (pressed) current(step)
         return true
     }
 }
