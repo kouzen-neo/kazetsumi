@@ -258,6 +258,7 @@ private fun AppNavHost(nav: NavHostController) {
                 key = entry.arguments?.getString(Routes.ARG_KEY).orEmpty(),
                 onBack = back,
                 onRead = openLibraryChapter,
+                onReadOnline = openChapterReader,
                 onCheckNew = { nav.navigate(Routes.chapters(it)) },
                 onOpenSource = { source, id -> nav.navigate(Routes.manga(source, id)) },
             )

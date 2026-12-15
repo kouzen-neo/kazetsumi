@@ -234,6 +234,18 @@ class LibraryStore(
         }
     }
 
+    /** Marks several chapters as read without moving the last-read position. */
+    suspend fun markChaptersRead(
+        mangaKey: String,
+        chapterUrls: Collection<String>,
+    ) {
+        if (chapterUrls.isEmpty()) return
+        update { list, read ->
+            val nextList = list.map { if (it.key == mangaKey) it.copy(readChapters = it.readChapters + chapterUrls) else it }
+            nextList to read + chapterUrls
+        }
+    }
+
     /** Flips a chapter between read and unread. */
     suspend fun toggleChapterRead(
         chapterUrl: String,

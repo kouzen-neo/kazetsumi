@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
@@ -32,12 +33,14 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Done
+import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -71,11 +74,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kazetsumi.app.R
+import com.kazetsumi.app.library.ContinueTarget
 import com.kazetsumi.app.library.LibraryChapter
 import com.kazetsumi.app.library.LibraryManga
 import com.kazetsumi.app.library.LibraryStore
 import com.kazetsumi.app.library.MangaRef
 import com.kazetsumi.app.library.PdfQuality
+import com.kazetsumi.app.library.ReadingProgress
 import com.kazetsumi.app.share.ShareActions
 import com.kazetsumi.app.ui.components.ChapterDate
 import com.kazetsumi.app.ui.components.Cover
@@ -93,6 +98,7 @@ fun LibraryDetailScreen(
     key: String,
     onBack: () -> Unit,
     onRead: (chapter: LibraryChapter, mangaKey: String) -> Unit,
+    onReadOnline: (chapterUrl: String, label: String, mangaKey: String) -> Unit,
     onCheckNew: (String) -> Unit,
     onOpenSource: (source: String, id: String) -> Unit,
 ) {
@@ -311,9 +317,18 @@ fun LibraryDetailScreen(
             verticalArrangement = Arrangement.spacedBy(Dimens.SpaceS),
         ) {
             item {
+                val target = ReadingProgress.continueTarget(manga, readUrls)
                 Header(
                     manga = manga,
                     hasNativeSource = hasNativeSource,
+                    continueTarget = target,
+                    onContinue = {
+                        val local = target?.local
+                        when {
+                            local != null -> onRead(local, manga.key)
+                            target != null -> onReadOnline(target.chapterUrl, target.label, manga.key)
+                        }
+                    },
                     onCategory = { cat -> scope.launch { library.setCategory(manga.key, cat) } },
                     onBrowseChapters = {
                         if (hasNativeSource) {
@@ -353,6 +368,13 @@ fun LibraryDetailScreen(
                     onToggleRead = {
                         scope.launch { library.toggleChapterRead(chapter.url, manga.key) }
                     },
+                    onMarkPrevious = {
+                        val urls = ReadingProgress.upToAndIncluding(manga.chapters.map { it.url }, chapter.url)
+                        scope.launch {
+                            library.markChaptersRead(manga.key, urls)
+                            messages.show(resources.getQuantityString(R.plurals.chapters_marked_read, urls.size, urls.size))
+                        }
+                    },
                     onShare = { format -> share(listOf(chapter), format) },
                     onDelete = { delete(listOf(chapter)) },
                 )
@@ -375,6 +397,8 @@ private fun siteName(site: String) = SITE_NAMES[site.lowercase()] ?: site.replac
 private fun Header(
     manga: LibraryManga,
     hasNativeSource: Boolean,
+    continueTarget: ContinueTarget?,
+    onContinue: () -> Unit,
     onCategory: (String) -> Unit,
     onBrowseChapters: () -> Unit,
     modifier: Modifier = Modifier,
@@ -405,6 +429,22 @@ private fun Header(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (continueTarget != null) {
+                    Button(onClick = onContinue) {
+                        Icon(Icons.AutoMirrored.Rounded.MenuBook, null, Modifier.size(Dimens.IconXs))
+                        Spacer(Modifier.width(Dimens.SpaceS))
+                        Text(stringResource(R.string.continue_reading), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (continueTarget.label.isNotEmpty()) {
+                        Text(
+                            continueTarget.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
                 if (hasNativeSource || manga.url.isNotEmpty()) {
                     FilledTonalButton(onClick = onBrowseChapters) {
                         Text(stringResource(if (hasNativeSource) R.string.browse_chapters else R.string.check_new_chapters))
@@ -439,6 +479,7 @@ private fun ChapterCard(
     onLongClick: () -> Unit,
     onTranslate: () -> Unit,
     onToggleRead: () -> Unit,
+    onMarkPrevious: () -> Unit,
     onShare: (ShareActions.ExportFormat) -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -501,7 +542,7 @@ private fun ChapterCard(
             Spacer(Modifier.width(Dimens.SpaceXs))
             Text(stringResource(R.string.translate), style = MaterialTheme.typography.labelMedium)
         }
-        ChapterMenu(isRead, onToggleRead, onShare, onDelete)
+        ChapterMenu(isRead, onToggleRead, onMarkPrevious, onShare, onDelete)
     }
 }
 
@@ -509,6 +550,7 @@ private fun ChapterCard(
 private fun ChapterMenu(
     isRead: Boolean,
     onToggleRead: () -> Unit,
+    onMarkPrevious: () -> Unit,
     onShare: (ShareActions.ExportFormat) -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -522,6 +564,14 @@ private fun ChapterMenu(
                 onClick = {
                     open = false
                     onToggleRead()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.mark_previous_read)) },
+                leadingIcon = { Icon(Icons.Rounded.DoneAll, null) },
+                onClick = {
+                    open = false
+                    onMarkPrevious()
                 },
             )
             DropdownMenuItem(

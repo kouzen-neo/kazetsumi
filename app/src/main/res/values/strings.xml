@@ -302,4 +302,17 @@
     <string name="backup_failed">Backup failed: %1$s</string>
     <string name="restore_done">Restored: %1$d manga and %2$d chapters added</string>
     <string name="restore_failed">Restore failed: %1$s</string>
+    <string name="continue_reading">Continue reading</string>
+    <string name="mark_previous_read">Mark previous as read</string>
+    <plurals name="chapters_marked_read">
+        <item quantity="one">%1$d chapter marked as read</item>
+        <item quantity="other">%1$d chapters marked as read</item>
+    </plurals>
+    <string name="download_next">Download next unread</string>
+    <plurals name="download_next_count">
+        <item quantity="one">Next %1$d unread chapter</item>
+        <item quantity="other">Next %1$d unread chapters</item>
+    </plurals>
+    <string name="download_next_all">All unread chapters</string>
+    <string name="download_next_none">No unread chapters left to download</string>
 </resources>
