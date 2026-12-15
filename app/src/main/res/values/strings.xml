@@ -318,4 +318,6 @@
     <string name="reader_next_chapter_named">Next: %1$s</string>
     <string name="reader_mode_per_manga">Saved for this manga</string>
     <string name="reader_volume_keys">Turn pages with volume keys</string>
+    <string name="auto_download_title">Download new chapters</string>
+    <string name="auto_download_summary">Queue new chapters of bookmarked manga as soon as an update check finds them</string>
 </resources>

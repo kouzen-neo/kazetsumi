@@ -1,6 +1,7 @@
 package com.kazetsumi.app.ui.components
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -115,12 +116,27 @@ fun DownloadSelectionButton(
 fun chapterLabeler(): (volume: String, number: String, title: String) -> String {
     val chapterTemplate = stringResource(R.string.chapter_label)
     val volumeTemplate = stringResource(R.string.volume_label)
-    return { volume, number, title ->
-        val head =
-            listOfNotNull(
-                volume.takeIf { it.isNotEmpty() }?.let { volumeTemplate.format(it) },
-                number.takeIf { it.isNotEmpty() }?.let { chapterTemplate.format(it) },
-            ).joinToString(" · ")
-        listOf(head, title).filter { it.isNotEmpty() }.joinToString(": ")
-    }
+    return { volume, number, title -> chapterLabel(volumeTemplate, chapterTemplate, volume, number, title) }
+}
+
+/** [chapterLabeler] outside Compose, for background work. */
+fun chapterLabeler(context: Context): (volume: String, number: String, title: String) -> String {
+    val chapterTemplate = context.getString(R.string.chapter_label)
+    val volumeTemplate = context.getString(R.string.volume_label)
+    return { volume, number, title -> chapterLabel(volumeTemplate, chapterTemplate, volume, number, title) }
+}
+
+private fun chapterLabel(
+    volumeTemplate: String,
+    chapterTemplate: String,
+    volume: String,
+    number: String,
+    title: String,
+): String {
+    val head =
+        listOfNotNull(
+            volume.takeIf { it.isNotEmpty() }?.let { volumeTemplate.format(it) },
+            number.takeIf { it.isNotEmpty() }?.let { chapterTemplate.format(it) },
+        ).joinToString(" · ")
+    return listOf(head, title).filter { it.isNotEmpty() }.joinToString(": ")
 }

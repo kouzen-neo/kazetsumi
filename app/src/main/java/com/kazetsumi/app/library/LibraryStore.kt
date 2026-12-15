@@ -286,12 +286,13 @@ class LibraryStore(
     /**
      * Compares [latestChapterUrls] against what was previously known for [key].
      * The first check seeds the baseline without inflating the badge; subsequent checks count new chapters.
+     * Returns the URLs found new by this check.
      */
     suspend fun recordChapterScan(
         key: String,
         latestChapterUrls: Set<String>,
-    ): Int {
-        var added = 0
+    ): Set<String> {
+        var added = emptySet<String>()
         update { list, read ->
             val next =
                 list.map { manga ->
@@ -301,7 +302,7 @@ class LibraryStore(
                         manga.copy(knownChapterUrls = latestChapterUrls)
                     } else {
                         val fresh = latestChapterUrls - baseline
-                        added = fresh.size
+                        added = fresh
                         manga.copy(
                             knownChapterUrls = baseline + latestChapterUrls,
                             newChaptersCount = manga.newChaptersCount + fresh.size,

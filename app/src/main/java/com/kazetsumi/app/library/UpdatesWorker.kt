@@ -11,6 +11,8 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.kazetsumi.app.AppContainer
 import com.kazetsumi.app.KazetsumiApplication
+import com.kazetsumi.app.download.DownloadRequest
+import com.kazetsumi.app.ui.components.chapterLabeler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -22,25 +24,51 @@ object LibraryUpdates {
     private const val WORK_NAME = "library-updates"
     private const val CHECK_INTERVAL_HOURS = 12L
 
-    /** Refreshes every bookmarked manga that belongs to an installed native source; returns total new chapters found. */
+    /**
+     * Refreshes every bookmarked manga that belongs to an installed native source and, when the
+     * setting is on, queues the new hosted chapters for download; returns total new chapters found.
+     */
     suspend fun refreshAll(container: AppContainer): Int =
         withContext(Dispatchers.IO) {
             val language = container.settings.language.value
+            val label = chapterLabeler(container.context)
             val targets =
                 container.library.manga.value
                     .filter { it.bookmarked && it.sourceId.isNotEmpty() }
             var totalNew = 0
+            val toDownload = mutableListOf<DownloadRequest>()
             for (manga in targets) {
                 val source = container.source(manga.site) ?: continue
                 try {
                     val feed = source.chapters(manga.sourceId, language)
                     val urls = (feed.hosted + feed.external).map { it.url }.toSet()
-                    if (urls.isNotEmpty()) {
-                        totalNew += container.library.recordChapterScan(manga.key, urls)
+                    if (urls.isEmpty()) continue
+                    val fresh = container.library.recordChapterScan(manga.key, urls)
+                    totalNew += fresh.size
+                    if (container.settings.autoDownload.value && fresh.isNotEmpty()) {
+                        val ref = MangaRef(manga.key, manga.title, manga.site, manga.url, manga.coverUrl)
+                        // Sources list chapters newest first; download oldest first.
+                        toDownload +=
+                            feed.hosted
+                                .filter { it.url in fresh }
+                                .reversed()
+                                .map {
+                                    DownloadRequest(
+                                        it.url,
+                                        label(it.volume, it.number, it.title),
+                                        ref,
+                                        sourceId = manga.sourceId,
+                                        language = it.language,
+                                    )
+                                }
                     }
                 } catch (e: IOException) {
                     Log.w(TAG, "Update check failed for ${manga.title}", e)
                 }
+            }
+            if (toDownload.isNotEmpty()) {
+                Log.i(TAG, "Queueing ${toDownload.size} new chapters")
+                withContext(Dispatchers.Main) { container.enqueue(toDownload) }
             }
             totalNew
         }

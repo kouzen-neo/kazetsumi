@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.Cookie
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Info
@@ -258,6 +259,14 @@ private fun ContentGroup() {
                         LibraryUpdates.syncSchedule(context, enabled, settings.wifiOnly.value)
                     },
                     summary = stringResource(R.string.check_updates_summary),
+                )
+            }
+            add {
+                SwitchRow(
+                    Icons.Rounded.DownloadForOffline,
+                    R.string.auto_download_title,
+                    R.string.auto_download_summary,
+                    settings.autoDownload,
                 )
             }
             add { ChoiceRow(Icons.Rounded.Translate, R.string.language_title, languages, language, settings.language) }

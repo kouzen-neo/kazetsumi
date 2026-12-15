@@ -97,6 +97,9 @@ class Settings(
     /** Turn reader pages with the volume keys. */
     val volumeKeys = BooleanSetting(prefs, "volume_keys", default = false)
 
+    /** Queue chapters found by the new-chapter check for download right away. */
+    val autoDownload = BooleanSetting(prefs, "auto_download", default = false)
+
     private val booleans =
         listOf(
             useDoh,
@@ -109,6 +112,7 @@ class Settings(
             blockAds,
             pureBlack,
             volumeKeys,
+            autoDownload,
         )
     private val strings =
         listOf(
