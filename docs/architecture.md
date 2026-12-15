@@ -86,8 +86,22 @@ passed to gallery-dl for logins and Cloudflare.
 - Parallel downloads (1–3) distribute chapters across separate WorkManager chains; failed or
   cancelled items keep their request metadata for one-tap Retry.
 - Optional background new-chapter checks (`UpdatesWorker`) run periodically for bookmarked
-  native-source titles and can also be triggered by pull-to-refresh in Library.
+  native-source titles and can also be triggered by pull-to-refresh in Library. With the
+  automatic download setting on, the chapters a check finds new are queued oldest first through
+  the normal download queue.
 - Notifications show progress, then Open or the failure reason with Retry.
+
+## Library data and backups
+
+- `LibraryStore` keeps `files/library.json` (manga, chapters, read history, last read page,
+  category, and the reading mode chosen per manga).
+- More > Backup writes a `kazetsumi-backup` JSON file (format version 1) with the Library, read
+  history, and settings (`Settings.exportValues`). Restore merges: current entries win, read
+  history is joined, and backed-up chapters are kept only when their files exist on the device.
+  Cookies and engine files are not part of a backup.
+- `ReadingProgress` picks the Continue reading chapter and the next unread chapters to download;
+  `ReaderModes` picks the reading mode (per manga, then by chapter language, then the global
+  setting).
 
 ## Engine updates
 

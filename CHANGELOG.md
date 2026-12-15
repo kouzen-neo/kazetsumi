@@ -4,6 +4,23 @@ All notable changes to Kazetsumi are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Backup and restore.** More > Backup saves the Library, read progress, and settings to a JSON
+  file; Restore merges a backup into the current Library and skips chapters whose files are not on
+  the device.
+- **Continue reading and faster catch-up.** Library detail opens the chapter to continue in one
+  tap, the chapter menu can mark a chapter and every earlier one as read, and manga detail can
+  download the next 5, 10, or all unread chapters.
+- **Reader shortcuts.** Turn pages with the volume keys (optional), get a Next chapter button at
+  the last page, and keep a reading mode per manga; without one, Japanese chapters open right to
+  left and Korean or Chinese chapters as webtoon.
+- **Automatic downloads of new chapters.** An optional setting queues chapters found by the
+  update check for bookmarked manga.
+- **In library badge.** Browse marks manga that are already bookmarked or downloaded.
+
 ## [v0.3.0] - 2026-12-13
 
 ### Added
