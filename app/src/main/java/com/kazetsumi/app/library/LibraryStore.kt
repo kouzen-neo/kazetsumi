@@ -352,6 +352,17 @@ class LibraryStore(
             (listOf(merged) + list.filterNot { it.key == manga.key }).sortedByDescending { it.updatedAt } to read
         }
 
+    /** Merges a backup into the Library; see [LibraryBackup.merge]. */
+    suspend fun restoreBackup(backup: BackupFile): RestoreResult {
+        var result = RestoreResult(0, 0)
+        update { list, read ->
+            val (manga, readUrls, counts) = LibraryBackup.merge(list, read, backup.manga, backup.readUrls, LibraryBackup::filesExist)
+            result = counts
+            manga to readUrls
+        }
+        return result
+    }
+
     /** Deletes files of removed chapters (image folders, PDFs, or CBZs) that no Library entry uses any more. */
     suspend fun purgeChapters(chapters: List<LibraryChapter>) =
         mutex.withLock {

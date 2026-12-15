@@ -293,4 +293,13 @@
     <string name="kazeko_needed_body">Translate sends the chapter to Kazeko, which is not installed. Get it from its website, or share the pages with another app.</string>
     <string name="kazeko_get">Get Kazeko</string>
     <string name="kazeko_share_elsewhere">Other app</string>
+    <string name="section_backup">Backup</string>
+    <string name="backup_title">Back up</string>
+    <string name="backup_summary">Save the Library, read progress, and settings to a file</string>
+    <string name="restore_title">Restore</string>
+    <string name="restore_summary">Merge a backup file into this Library; chapters whose files are missing are skipped</string>
+    <string name="backup_done">Backup saved</string>
+    <string name="backup_failed">Backup failed: %1$s</string>
+    <string name="restore_done">Restored: %1$d manga and %2$d chapters added</string>
+    <string name="restore_failed">Restore failed: %1$s</string>
 </resources>

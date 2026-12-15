@@ -94,6 +94,40 @@ class Settings(
     /** Chapter language for MangaDex; empty means every language. Other stored codes read as every language. */
     val language = StringSetting(prefs, "chapter_language", default = "", allowed = CHAPTER_LANGUAGES.toSet())
 
+    private val booleans =
+        listOf(
+            useDoh,
+            wifiOnly,
+            showAdult,
+            saveToDownloads,
+            keepScreenOn,
+            checkUpdates,
+            browserDoh,
+            blockAds,
+            pureBlack,
+        )
+    private val strings =
+        listOf(
+            downloadFormat,
+            pdfQuality,
+            parallelDownloads,
+            readerMode,
+            librarySort,
+            themeMode,
+            palette,
+            browseSource,
+            language,
+        )
+
+    /** Every user setting by key, for backups. Values are Boolean or String. */
+    fun exportValues(): Map<String, Any> = booleans.associate { it.key to it.value } + strings.associate { it.key to it.value }
+
+    /** Applies values from [exportValues]; unknown keys and values of the wrong type are skipped. */
+    fun importValues(values: Map<String, Any?>) {
+        booleans.forEach { setting -> (values[setting.key] as? Boolean)?.let(setting::set) }
+        strings.forEach { setting -> (values[setting.key] as? String)?.let(setting::set) }
+    }
+
     companion object {
         private const val FILE = "settings"
 
@@ -116,7 +150,7 @@ class Settings(
 
 class BooleanSetting(
     private val prefs: SharedPreferences,
-    private val key: String,
+    val key: String,
     default: Boolean,
 ) {
     private val state = MutableStateFlow(prefs.getBoolean(key, default))
@@ -131,10 +165,10 @@ class BooleanSetting(
 
 class StringSetting(
     private val prefs: SharedPreferences,
-    private val key: String,
+    val key: String,
     default: String,
     /** Values still offered; anything else stored (from an older version) reads as [default]. */
-    allowed: Set<String>? = null,
+    private val allowed: Set<String>? = null,
 ) {
     private val state =
         MutableStateFlow(
@@ -144,6 +178,7 @@ class StringSetting(
     val value get() = state.value
 
     fun set(value: String) {
+        if (allowed != null && value !in allowed) return
         prefs.edit { putString(key, value) }
         state.value = value
     }

@@ -1,6 +1,9 @@
 package com.kazetsumi.app.ui.more
 
 import android.content.Intent
+import android.util.Log
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Contrast
@@ -26,6 +30,7 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -39,12 +44,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -53,6 +60,7 @@ import com.kazetsumi.app.R
 import com.kazetsumi.app.download.DownloadPaths
 import com.kazetsumi.app.engine.AppUpdateResult
 import com.kazetsumi.app.engine.EngineUpdateResult
+import com.kazetsumi.app.library.LibraryBackup
 import com.kazetsumi.app.library.LibraryUpdates
 import com.kazetsumi.app.settings.BooleanSetting
 import com.kazetsumi.app.settings.Settings
@@ -72,6 +80,10 @@ import com.kazetsumi.app.ui.theme.Dimens
 import com.kazetsumi.app.ui.theme.Palette
 import com.kazetsumi.app.ui.theme.ThemeMode
 import com.kazetsumi.app.ui.theme.wallpaperColorsSupported
+import kotlinx.coroutines.launch
+import java.io.IOException
+
+private const val TAG = "MoreScreen"
 
 /** Settings and app info as grouped blocks. */
 @Composable
@@ -111,6 +123,7 @@ fun MoreScreen(onSupportedSites: () -> Unit) {
                 )
             }
             item { ContentGroup() }
+            item { BackupGroup(viewModel) }
             item { SourcesGroup() }
             item { EngineGroup(state, viewModel, onSupportedSites) }
             item { AboutGroup(state, viewModel) }
@@ -250,6 +263,61 @@ private fun ContentGroup() {
             add { ChoiceRow(Icons.Rounded.Translate, R.string.language_title, languages, language, settings.language) }
         }
     SettingsGroup(stringResource(R.string.section_content), rows)
+}
+
+/** Back up and restore the Library and settings through a JSON file the user picks. */
+@Composable
+private fun BackupGroup(viewModel: MoreViewModel) {
+    val messages = LocalAppMessages.current
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    val backUp =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(LibraryBackup.MIME_TYPE)) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            scope.launch {
+                try {
+                    viewModel.backUp(uri)
+                    messages.show(resources.getString(R.string.backup_done))
+                } catch (e: IOException) {
+                    Log.w(TAG, "Backup failed", e)
+                    messages.show(resources.getString(R.string.backup_failed, e.message.orEmpty()))
+                }
+            }
+        }
+    val restore =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            scope.launch {
+                try {
+                    val result = viewModel.restore(uri)
+                    messages.show(resources.getString(R.string.restore_done, result.manga, result.chapters))
+                } catch (e: IOException) {
+                    Log.w(TAG, "Restore failed", e)
+                    messages.show(resources.getString(R.string.restore_failed, e.message.orEmpty()))
+                }
+            }
+        }
+    SettingsGroup(
+        stringResource(R.string.section_backup),
+        listOf(
+            {
+                SettingsActionRow(
+                    Icons.Rounded.Backup,
+                    stringResource(R.string.backup_title),
+                    onClick = { backUp.launch(LibraryBackup.fileName(System.currentTimeMillis())) },
+                    summary = stringResource(R.string.backup_summary),
+                )
+            },
+            {
+                SettingsActionRow(
+                    Icons.Rounded.Restore,
+                    stringResource(R.string.restore_title),
+                    onClick = { restore.launch(arrayOf(LibraryBackup.MIME_TYPE, "application/octet-stream")) },
+                    summary = stringResource(R.string.restore_summary),
+                )
+            },
+        ),
+    )
 }
 
 @Composable
