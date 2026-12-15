@@ -69,6 +69,8 @@ data class LibraryManga(
     val newChaptersCount: Int = 0,
     /** Chapter URLs already seen during previous update checks. */
     val knownChapterUrls: Set<String> = emptySet(),
+    /** Reading mode chosen for this manga ("" uses the language default or the global setting). */
+    val readerMode: String = "",
 )
 
 private data class LibraryFile(
@@ -129,6 +131,7 @@ class LibraryStore(
                 lastReadChapterUrl = existing?.lastReadChapterUrl.orEmpty(),
                 lastReadPage = existing?.lastReadPage ?: 0,
                 category = existing?.category.orEmpty(),
+                readerMode = existing?.readerMode.orEmpty(),
                 newChaptersCount = existing?.newChaptersCount ?: 0,
                 knownChapterUrls = existing?.knownChapterUrls.orEmpty() + chapter.url,
             )
@@ -186,6 +189,14 @@ class LibraryStore(
         category: String,
     ) = update { list, read ->
         list.map { if (it.key == key) it.copy(category = category) else it } to read
+    }
+
+    /** Remembers the reading mode for one manga. */
+    suspend fun setReaderMode(
+        key: String,
+        mode: String,
+    ) = update { list, read ->
+        list.map { if (it.key == key) it.copy(readerMode = mode) else it } to read
     }
 
     /** Saves the current page position for resume-reading without marking the chapter finished yet. */

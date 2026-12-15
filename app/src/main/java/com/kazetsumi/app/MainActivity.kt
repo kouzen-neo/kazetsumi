@@ -2,12 +2,14 @@ package com.kazetsumi.app
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kazetsumi.app.ui.AppRoot
+import com.kazetsumi.app.ui.reader.VolumeKeys
 import com.kazetsumi.app.ui.theme.KazetsumiTheme
 import com.kazetsumi.app.ui.theme.Palette
 import com.kazetsumi.app.ui.theme.ThemeMode
@@ -35,6 +37,8 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean = VolumeKeys.dispatch(event) || super.dispatchKeyEvent(event)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

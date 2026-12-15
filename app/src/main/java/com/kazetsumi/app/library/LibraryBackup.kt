@@ -92,6 +92,7 @@ object LibraryBackup {
                         sourceId = present.sourceId.ifEmpty { saved.sourceId },
                         readChapters = present.readChapters + saved.readChapters,
                         category = present.category.ifEmpty { saved.category },
+                        readerMode = present.readerMode.ifEmpty { saved.readerMode },
                         lastReadChapterUrl = present.lastReadChapterUrl.ifEmpty { saved.lastReadChapterUrl },
                         lastReadPage = if (present.lastReadChapterUrl.isEmpty()) saved.lastReadPage else present.lastReadPage,
                         knownChapterUrls = present.knownChapterUrls + saved.knownChapterUrls,

@@ -315,4 +315,7 @@
     </plurals>
     <string name="download_next_all">All unread chapters</string>
     <string name="download_next_none">No unread chapters left to download</string>
+    <string name="reader_next_chapter_named">Next: %1$s</string>
+    <string name="reader_mode_per_manga">Saved for this manga</string>
+    <string name="reader_volume_keys">Turn pages with volume keys</string>
 </resources>

@@ -94,6 +94,9 @@ class Settings(
     /** Chapter language for MangaDex; empty means every language. Other stored codes read as every language. */
     val language = StringSetting(prefs, "chapter_language", default = "", allowed = CHAPTER_LANGUAGES.toSet())
 
+    /** Turn reader pages with the volume keys. */
+    val volumeKeys = BooleanSetting(prefs, "volume_keys", default = false)
+
     private val booleans =
         listOf(
             useDoh,
@@ -105,6 +108,7 @@ class Settings(
             browserDoh,
             blockAds,
             pureBlack,
+            volumeKeys,
         )
     private val strings =
         listOf(

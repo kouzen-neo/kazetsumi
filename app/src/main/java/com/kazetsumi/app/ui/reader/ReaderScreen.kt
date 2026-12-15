@@ -10,17 +10,20 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -33,6 +36,7 @@ import androidx.compose.material.icons.automirrored.rounded.NavigateNext
 import androidx.compose.material.icons.rounded.Brightness6
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -97,6 +101,9 @@ private const val PRELOAD_AHEAD = 2
 private const val MIN_BRIGHTNESS = 0.05f
 private const val BAR_ALPHA = 0.9f
 
+/** Share of the screen height one volume key press scrolls in webtoon mode. */
+private const val VOLUME_SCROLL_FRACTION = 0.8f
+
 /** Reader for image folders, PDFs, CBZs, and online chapters with Webtoon / Paged RTL / Paged LTR modes. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -114,7 +121,9 @@ fun ReaderScreen(
     val container = appContainer()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val readerMode by container.settings.readerMode.flow
+    val globalReaderMode by container.settings.readerMode.flow
+        .collectAsStateWithLifecycle()
+    val volumeKeys by container.settings.volumeKeys.flow
         .collectAsStateWithLifecycle()
     val keepScreenOn by container.settings.keepScreenOn.flow
         .collectAsStateWithLifecycle()
@@ -154,6 +163,14 @@ fun ReaderScreen(
     }
 
     val effectiveChapterUrl = chapterUrl.ifEmpty { onlineUrl }
+    val libraryEntry = libraryManga.firstOrNull { it.key == mangaKey }
+    val chapterLanguage =
+        libraryEntry
+            ?.chapters
+            ?.let { list -> list.firstOrNull { it.url == effectiveChapterUrl } ?: list.firstOrNull { it.language.isNotEmpty() } }
+            ?.language
+            .orEmpty()
+    val readerMode = ReaderModes.resolve(libraryEntry?.readerMode.orEmpty(), chapterLanguage, globalReaderMode)
     val initialPage = remember(mangaKey, effectiveChapterUrl) { container.library.lastReadPageFor(mangaKey, effectiveChapterUrl) }
 
     val localImages = remember(directory) { if (directory.isNotEmpty()) ChapterFiles.pages(directory) else emptyList() }
@@ -285,6 +302,26 @@ fun ReaderScreen(
         }
     val previousChapter = siblings.first
     val nextChapter = siblings.second
+
+    // Show the controls at the last page so the next chapter is one tap away.
+    LaunchedEffect(reachedEnd, nextChapter) {
+        if (reachedEnd && nextChapter != null && onOpenChapter != null) chrome = true
+    }
+
+    // Volume keys turn pages while the setting is on; webtoon mode scrolls most of a screen.
+    DisposableEffect(volumeKeys, isPaged, totalPages) {
+        val turnPage: (Int) -> Unit = { step ->
+            scope.launch {
+                if (isPaged) {
+                    pagerState.animateScrollToPage((pagerState.currentPage + step).coerceIn(0, totalPages - 1))
+                } else {
+                    listState.animateScrollBy(step * listState.layoutInfo.viewportSize.height * VOLUME_SCROLL_FRACTION)
+                }
+            }
+        }
+        VolumeKeys.handler = if (volumeKeys && totalPages > 0) turnPage else null
+        onDispose { VolumeKeys.handler = null }
+    }
 
     val gestureModifier =
         Modifier
@@ -418,38 +455,54 @@ fun ReaderScreen(
                     color = MaterialTheme.colorScheme.surface.copy(alpha = BAR_ALPHA),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Row(
-                        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Dimens.SpaceS, vertical = Dimens.SpaceXs),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Dimens.SpaceXs),
-                    ) {
-                        if (onOpenChapter != null && (previousChapter != null || nextChapter != null)) {
-                            IconButton(
-                                onClick = { previousChapter?.let { onOpenChapter(it, mangaKey) } },
-                                enabled = previousChapter != null,
+                    Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+                        if (reachedEnd && nextChapter != null && onOpenChapter != null) {
+                            FilledTonalButton(
+                                onClick = { onOpenChapter(nextChapter, mangaKey) },
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.SpaceM, vertical = Dimens.SpaceXs),
                             ) {
-                                Icon(Icons.AutoMirrored.Rounded.NavigateBefore, stringResource(R.string.reader_previous_chapter))
+                                Text(
+                                    stringResource(R.string.reader_next_chapter_named, nextChapter.label),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Spacer(Modifier.width(Dimens.SpaceS))
+                                Icon(Icons.AutoMirrored.Rounded.NavigateNext, null)
                             }
                         }
-                        if (totalPages > 1) {
-                            Slider(
-                                value = currentPage.coerceIn(0, totalPages - 1).toFloat(),
-                                onValueChange = { target ->
-                                    val idx = target.toInt().coerceIn(0, totalPages - 1)
-                                    scope.launch {
-                                        if (isPaged) pagerState.scrollToPage(idx) else listState.scrollToItem(idx)
-                                    }
-                                },
-                                valueRange = 0f..(totalPages - 1).toFloat(),
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        if (onOpenChapter != null && (previousChapter != null || nextChapter != null)) {
-                            IconButton(
-                                onClick = { nextChapter?.let { onOpenChapter(it, mangaKey) } },
-                                enabled = nextChapter != null,
-                            ) {
-                                Icon(Icons.AutoMirrored.Rounded.NavigateNext, stringResource(R.string.reader_next_chapter))
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = Dimens.SpaceS, vertical = Dimens.SpaceXs),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Dimens.SpaceXs),
+                        ) {
+                            if (onOpenChapter != null && (previousChapter != null || nextChapter != null)) {
+                                IconButton(
+                                    onClick = { previousChapter?.let { onOpenChapter(it, mangaKey) } },
+                                    enabled = previousChapter != null,
+                                ) {
+                                    Icon(Icons.AutoMirrored.Rounded.NavigateBefore, stringResource(R.string.reader_previous_chapter))
+                                }
+                            }
+                            if (totalPages > 1) {
+                                Slider(
+                                    value = currentPage.coerceIn(0, totalPages - 1).toFloat(),
+                                    onValueChange = { target ->
+                                        val idx = target.toInt().coerceIn(0, totalPages - 1)
+                                        scope.launch {
+                                            if (isPaged) pagerState.scrollToPage(idx) else listState.scrollToItem(idx)
+                                        }
+                                    },
+                                    valueRange = 0f..(totalPages - 1).toFloat(),
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            if (onOpenChapter != null && (previousChapter != null || nextChapter != null)) {
+                                IconButton(
+                                    onClick = { nextChapter?.let { onOpenChapter(it, mangaKey) } },
+                                    enabled = nextChapter != null,
+                                ) {
+                                    Icon(Icons.AutoMirrored.Rounded.NavigateNext, stringResource(R.string.reader_next_chapter))
+                                }
                             }
                         }
                     }
@@ -461,11 +514,18 @@ fun ReaderScreen(
     if (showSettings) {
         ReaderSettingsSheet(
             mode = readerMode,
-            onModeChange = {
+            perManga = libraryEntry != null,
+            onModeChange = { mode ->
                 zoomScale = MIN_ZOOM
                 zoomOffset = Offset.Zero
-                container.settings.readerMode.set(it)
+                if (libraryEntry != null) {
+                    container.appScope.launch { container.library.setReaderMode(libraryEntry.key, mode) }
+                } else {
+                    container.settings.readerMode.set(mode)
+                }
             },
+            volumeKeys = volumeKeys,
+            onVolumeKeysChange = container.settings.volumeKeys::set,
             keepScreenOn = keepScreenOn,
             onKeepScreenOnChange = container.settings.keepScreenOn::set,
             brightness = brightnessOverride,
@@ -547,7 +607,10 @@ private fun PdfPageImage(
 @Composable
 private fun ReaderSettingsSheet(
     mode: String,
+    perManga: Boolean,
     onModeChange: (String) -> Unit,
+    volumeKeys: Boolean,
+    onVolumeKeysChange: (Boolean) -> Unit,
     keepScreenOn: Boolean,
     onKeepScreenOnChange: (Boolean) -> Unit,
     brightness: Float,
@@ -569,6 +632,21 @@ private fun ReaderSettingsSheet(
             Column(verticalArrangement = Arrangement.spacedBy(Dimens.SpaceS)) {
                 Text(stringResource(R.string.reader_mode_title), style = MaterialTheme.typography.titleSmall)
                 SegmentedChoice(modes, mode, onModeChange)
+                if (perManga) {
+                    Text(
+                        stringResource(R.string.reader_mode_per_manga),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(stringResource(R.string.reader_volume_keys), style = MaterialTheme.typography.bodyLarge)
+                Switch(checked = volumeKeys, onCheckedChange = onVolumeKeysChange)
             }
             Row(
                 Modifier.fillMaxWidth(),
