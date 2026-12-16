@@ -191,6 +191,12 @@ class LibraryStore(
         list.map { if (it.key == key) it.copy(category = category) else it } to read
     }
 
+    /** Takes [category] off every manga that has it (used when a custom category is removed). */
+    suspend fun clearCategory(category: String) =
+        update { list, read ->
+            list.map { if (it.category == category) it.copy(category = CATEGORY_NONE) else it } to read
+        }
+
     /** Remembers the reading mode for one manga. */
     suspend fun setReaderMode(
         key: String,

@@ -324,4 +324,11 @@
     <string name="chapter_view">Chapter view</string>
     <string name="chapters_oldest_first">Oldest first</string>
     <string name="chapters_hide_read">Hide read chapters</string>
+    <string name="layout_grid">Show as grid</string>
+    <string name="layout_list">Show as list</string>
+    <string name="categories_edit">Edit</string>
+    <string name="categories_title">Categories</string>
+    <string name="categories_new">New category</string>
+    <string name="categories_add">Add</string>
+    <string name="done">Done</string>
 </resources>

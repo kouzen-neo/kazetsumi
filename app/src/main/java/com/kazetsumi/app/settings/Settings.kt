@@ -58,6 +58,23 @@ class Settings(
     /** Keep the screen awake while reading. */
     val keepScreenOn = BooleanSetting(prefs, "keep_screen_on", default = true)
 
+    /** Library layout: "GRID" of covers or "LIST" rows. */
+    val libraryLayout = StringSetting(prefs, "library_layout", default = LAYOUT_GRID, allowed = setOf(LAYOUT_GRID, LAYOUT_LIST))
+
+    /** User-made Library categories, one per line, in the order they were added. */
+    val customCategories = StringSetting(prefs, "custom_categories", default = "")
+
+    /** [customCategories] as a list. */
+    val categoryList: List<String> get() = splitLines(customCategories.value)
+
+    fun addCategory(name: String) {
+        val clean = name.trim()
+        if (clean.isEmpty() || clean in categoryList) return
+        customCategories.set((categoryList + clean).joinToString("\n"))
+    }
+
+    fun removeCategory(name: String) = customCategories.set((categoryList - name).joinToString("\n"))
+
     /** Library sort order: "RECENT", "TITLE", or "UNREAD". */
     val librarySort =
         StringSetting(
@@ -129,6 +146,8 @@ class Settings(
             parallelDownloads,
             readerMode,
             librarySort,
+            libraryLayout,
+            customCategories,
             themeMode,
             palette,
             browseSource,
@@ -147,6 +166,9 @@ class Settings(
     companion object {
         private const val FILE = "settings"
 
+        /** Non-blank lines of [text]. */
+        fun splitLines(text: String): List<String> = text.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+
         /** MangaDex codes offered for chapters: every language, English, Japanese, Korean, Chinese. */
         val CHAPTER_LANGUAGES = listOf("", "en", "ja", "ko", "zh")
         const val FORMAT_IMAGES = "IMAGES"
@@ -158,6 +180,8 @@ class Settings(
         const val READER_WEBTOON = "WEBTOON"
         const val READER_PAGED_RTL = "PAGED_RTL"
         const val READER_PAGED_LTR = "PAGED_LTR"
+        const val LAYOUT_GRID = "GRID"
+        const val LAYOUT_LIST = "LIST"
         const val SORT_RECENT = "RECENT"
         const val SORT_TITLE = "TITLE"
         const val SORT_UNREAD = "UNREAD"

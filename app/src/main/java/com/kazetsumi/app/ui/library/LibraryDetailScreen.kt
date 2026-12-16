@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Done
 import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.rounded.RemoveDone
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -53,6 +55,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
@@ -88,6 +91,7 @@ import com.kazetsumi.app.library.LibraryStore
 import com.kazetsumi.app.library.MangaRef
 import com.kazetsumi.app.library.PdfQuality
 import com.kazetsumi.app.library.ReadingProgress
+import com.kazetsumi.app.settings.Settings
 import com.kazetsumi.app.share.ShareActions
 import com.kazetsumi.app.ui.components.ChapterDate
 import com.kazetsumi.app.ui.components.Cover
@@ -480,20 +484,26 @@ private fun Header(
                 }
             }
         }
+        val settings = appContainer().settings
+        val custom by settings.customCategories.flow
+            .collectAsStateWithLifecycle()
+        var editing by remember { mutableStateOf(false) }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimens.SpaceS)) {
-            listOf(
-                LibraryStore.CATEGORY_READING to R.string.category_reading,
-                LibraryStore.CATEGORY_TO_TRANSLATE to R.string.category_to_translate,
-                LibraryStore.CATEGORY_COMPLETED to R.string.category_completed,
-            ).forEach { (cat, labelRes) ->
+            (BUILT_IN_CATEGORIES.map { it.first } + Settings.splitLines(custom)).forEach { cat ->
                 val active = manga.category == cat
                 FilterChip(
                     selected = active,
                     onClick = { onCategory(if (active) LibraryStore.CATEGORY_NONE else cat) },
-                    label = { Text(stringResource(labelRes)) },
+                    label = { Text(categoryLabel(cat)) },
                 )
             }
+            AssistChip(
+                onClick = { editing = true },
+                label = { Text(stringResource(R.string.categories_edit)) },
+                leadingIcon = { Icon(Icons.Rounded.Edit, null, Modifier.size(Dimens.IconXs)) },
+            )
         }
+        if (editing) CategoriesDialog(onDismiss = { editing = false })
     }
 }
 
@@ -628,6 +638,51 @@ private fun ChapterMenu(
             )
         }
     }
+}
+
+/** Adds and removes custom categories; removing one takes it off every manga. */
+@Composable
+private fun CategoriesDialog(onDismiss: () -> Unit) {
+    val container = appContainer()
+    val settings = container.settings
+    val custom by settings.customCategories.flow
+        .collectAsStateWithLifecycle()
+    val names = Settings.splitLines(custom)
+    var name by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.categories_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Dimens.SpaceS)) {
+                names.forEach { category ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(category, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        IconButton(onClick = {
+                            settings.removeCategory(category)
+                            container.appScope.launch { container.library.clearCategory(category) }
+                        }) { Icon(Icons.Rounded.Delete, stringResource(R.string.delete)) }
+                    }
+                }
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(stringResource(R.string.categories_new)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    settings.addCategory(name)
+                    name = ""
+                },
+                enabled = isValidCustomCategory(name, names),
+            ) { Text(stringResource(R.string.categories_add)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.done)) } },
+    )
 }
 
 /** Toolbar menu for chapter order and hiding read chapters. */

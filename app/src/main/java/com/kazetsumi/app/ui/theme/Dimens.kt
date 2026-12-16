@@ -42,6 +42,7 @@ object Dimens {
     val CoverCorner = 12.dp
     val CoverBadgeCorner = 8.dp
     val CoverMinWidth = 110.dp
+    val ListCoverWidth = 56.dp
     val DetailCoverWidth = 120.dp
 
     /** Outline of a picked card in selection mode. */

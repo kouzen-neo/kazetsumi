@@ -1,6 +1,7 @@
 package com.kazetsumi.app.ui.library
 
 import android.content.Context
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,14 +11,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CollectionsBookmark
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -25,6 +30,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -34,21 +40,24 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kazetsumi.app.R
 import com.kazetsumi.app.library.CbzPages
 import com.kazetsumi.app.library.ChapterFiles
 import com.kazetsumi.app.library.LibraryChapter
 import com.kazetsumi.app.library.LibraryManga
-import com.kazetsumi.app.library.LibraryStore
 import com.kazetsumi.app.library.LibraryUpdates
 import com.kazetsumi.app.library.PdfPages
 import com.kazetsumi.app.settings.Settings
+import com.kazetsumi.app.ui.components.Cover
 import com.kazetsumi.app.ui.components.CoverTile
 import com.kazetsumi.app.ui.components.EmptyState
 import com.kazetsumi.app.ui.components.LocalAppMessages
@@ -56,11 +65,12 @@ import com.kazetsumi.app.ui.components.ScreenHeader
 import com.kazetsumi.app.ui.components.SearchField
 import com.kazetsumi.app.ui.components.appContainer
 import com.kazetsumi.app.ui.components.screenContentPadding
+import com.kazetsumi.app.ui.theme.Corners
 import com.kazetsumi.app.ui.theme.Dimens
 import kotlinx.coroutines.launch
 import java.io.File
 
-private enum class LibraryFilter { ALL, BOOKMARKED, DOWNLOADED, UNREAD, READING, TO_TRANSLATE, COMPLETED }
+private enum class LibraryFilter { ALL, BOOKMARKED, DOWNLOADED, UNREAD, CATEGORY }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -79,6 +89,11 @@ fun LibraryScreen(
     val scope = rememberCoroutineScope()
 
     var filter by remember { mutableStateOf(LibraryFilter.ALL) }
+    // The category shown while [filter] is CATEGORY.
+    var category by remember { mutableStateOf("") }
+    val layout by container.settings.libraryLayout.flow
+        .collectAsStateWithLifecycle()
+    val listLayout = layout == Settings.LAYOUT_LIST
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var sortMenuOpen by remember { mutableStateOf(false) }
@@ -88,7 +103,7 @@ fun LibraryScreen(
         item.newChaptersCount > 0 || item.chapters.any { it.url !in readUrls && it.url !in item.readChapters }
 
     val filtered =
-        remember(manga, filter, query, sort, readUrls) {
+        remember(manga, filter, category, query, sort, readUrls) {
             val trimmed = query.trim().lowercase()
             val byFilter =
                 when (filter) {
@@ -96,9 +111,7 @@ fun LibraryScreen(
                     LibraryFilter.BOOKMARKED -> manga.filter { it.bookmarked }
                     LibraryFilter.DOWNLOADED -> manga.filter { it.chapters.isNotEmpty() }
                     LibraryFilter.UNREAD -> manga.filter(::hasUnread)
-                    LibraryFilter.READING -> manga.filter { it.category == LibraryStore.CATEGORY_READING }
-                    LibraryFilter.TO_TRANSLATE -> manga.filter { it.category == LibraryStore.CATEGORY_TO_TRANSLATE }
-                    LibraryFilter.COMPLETED -> manga.filter { it.category == LibraryStore.CATEGORY_COMPLETED }
+                    LibraryFilter.CATEGORY -> manga.filter { it.category == category }
                 }
             val bySearch =
                 if (trimmed.isEmpty()) {
@@ -130,6 +143,14 @@ fun LibraryScreen(
                         Icon(
                             if (searching) Icons.Rounded.Close else Icons.Rounded.Search,
                             stringResource(if (searching) R.string.clear_search else R.string.library_search),
+                        )
+                    }
+                    IconButton(onClick = {
+                        container.settings.libraryLayout.set(if (listLayout) Settings.LAYOUT_GRID else Settings.LAYOUT_LIST)
+                    }) {
+                        Icon(
+                            if (listLayout) Icons.Rounded.GridView else Icons.AutoMirrored.Rounded.ViewList,
+                            stringResource(if (listLayout) R.string.layout_grid else R.string.layout_list),
                         )
                     }
                     Box {
@@ -177,20 +198,21 @@ fun LibraryScreen(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.ScreenMargin, vertical = Dimens.SpaceXs),
                 )
             }
+            // Each option: filter, category value ("" unless CATEGORY), label.
             val filterOptions =
                 buildList {
-                    add(LibraryFilter.ALL to R.string.library_filter_all)
-                    if (manga.any { it.bookmarked }) add(LibraryFilter.BOOKMARKED to R.string.library_filter_bookmarked)
-                    if (manga.any { it.chapters.isNotEmpty() }) add(LibraryFilter.DOWNLOADED to R.string.library_filter_downloaded)
-                    if (manga.any(::hasUnread)) add(LibraryFilter.UNREAD to R.string.library_filter_unread)
-                    if (manga.any { it.category == LibraryStore.CATEGORY_READING }) {
-                        add(LibraryFilter.READING to R.string.category_reading)
+                    add(Triple(LibraryFilter.ALL, "", stringResource(R.string.library_filter_all)))
+                    if (manga.any { it.bookmarked }) {
+                        add(Triple(LibraryFilter.BOOKMARKED, "", stringResource(R.string.library_filter_bookmarked)))
                     }
-                    if (manga.any { it.category == LibraryStore.CATEGORY_TO_TRANSLATE }) {
-                        add(LibraryFilter.TO_TRANSLATE to R.string.category_to_translate)
+                    if (manga.any { it.chapters.isNotEmpty() }) {
+                        add(Triple(LibraryFilter.DOWNLOADED, "", stringResource(R.string.library_filter_downloaded)))
                     }
-                    if (manga.any { it.category == LibraryStore.CATEGORY_COMPLETED }) {
-                        add(LibraryFilter.COMPLETED to R.string.category_completed)
+                    if (manga.any(::hasUnread)) add(Triple(LibraryFilter.UNREAD, "", stringResource(R.string.library_filter_unread)))
+                    val used = manga.map { it.category }.filter { it.isNotEmpty() }.toSet()
+                    val ordered = BUILT_IN_CATEGORIES.map { it.first } + container.settings.categoryList
+                    (ordered.filter { it in used } + (used - ordered.toSet()).sorted()).forEach {
+                        add(Triple(LibraryFilter.CATEGORY, it, categoryLabel(it)))
                     }
                 }
             if (filterOptions.size > 1) {
@@ -201,11 +223,14 @@ fun LibraryScreen(
                         .padding(horizontal = Dimens.ScreenMargin, vertical = Dimens.SpaceXs),
                     horizontalArrangement = Arrangement.spacedBy(Dimens.SpaceS),
                 ) {
-                    filterOptions.forEach { (option, labelRes) ->
+                    filterOptions.forEach { (option, value, label) ->
                         FilterChip(
-                            selected = filter == option,
-                            onClick = { filter = option },
-                            label = { Text(stringResource(labelRes)) },
+                            selected = filter == option && category == value,
+                            onClick = {
+                                filter = option
+                                category = value
+                            },
+                            label = { Text(label) },
                         )
                     }
                 }
@@ -230,11 +255,11 @@ fun LibraryScreen(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(Dimens.CoverMinWidth),
+                    columns = if (listLayout) GridCells.Fixed(1) else GridCells.Adaptive(Dimens.CoverMinWidth),
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = screenContentPadding(PaddingValues(), bottom = Dimens.NavBarClearance, extraTop = Dimens.SpaceS),
                     horizontalArrangement = Arrangement.spacedBy(Dimens.SpaceM),
-                    verticalArrangement = Arrangement.spacedBy(Dimens.SpaceL),
+                    verticalArrangement = Arrangement.spacedBy(if (listLayout) Dimens.SpaceS else Dimens.SpaceL),
                 ) {
                     items(filtered, key = { it.key }) { item ->
                         val parts =
@@ -248,14 +273,47 @@ fun LibraryScreen(
                                     add(stringResource(R.string.bookmarked_label))
                                 }
                             }
-                        CoverTile(
-                            cover = item.coverUrl ?: item.chapters.firstOrNull()?.let { chapterThumbnail(context, it) },
-                            title = item.title,
-                            subtitle = parts.joinToString(" · ").ifEmpty { null },
-                            onClick = { onOpen(item.key) },
-                        )
+                        val cover = item.coverUrl ?: item.chapters.firstOrNull()?.let { chapterThumbnail(context, it) }
+                        val subtitle = parts.joinToString(" · ").ifEmpty { null }
+                        if (listLayout) {
+                            LibraryRow(cover, item.title, subtitle, onClick = { onOpen(item.key) })
+                        } else {
+                            CoverTile(cover = cover, title = item.title, subtitle = subtitle, onClick = { onOpen(item.key) })
+                        }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** One Library entry as a list row: small cover, title, and chapter info. */
+@Composable
+private fun LibraryRow(
+    cover: Any?,
+    title: String,
+    subtitle: String?,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Corners.Card))
+            .clickable(onClick = onClick)
+            .padding(Dimens.SpaceXs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Dimens.SpaceM),
+    ) {
+        Cover(cover, Modifier.width(Dimens.ListCoverWidth))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Dimens.SpaceXs)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
             }
         }
     }
