@@ -100,6 +100,12 @@ class Settings(
     /** Queue chapters found by the new-chapter check for download right away. */
     val autoDownload = BooleanSetting(prefs, "auto_download", default = false)
 
+    /** Library detail lists chapters oldest first instead of newest first. */
+    val oldestFirst = BooleanSetting(prefs, "chapters_oldest_first", default = false)
+
+    /** Library detail hides chapters already read. */
+    val hideRead = BooleanSetting(prefs, "chapters_hide_read", default = false)
+
     private val booleans =
         listOf(
             useDoh,
@@ -113,6 +119,8 @@ class Settings(
             pureBlack,
             volumeKeys,
             autoDownload,
+            oldestFirst,
+            hideRead,
         )
     private val strings =
         listOf(

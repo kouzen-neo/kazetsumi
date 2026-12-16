@@ -321,4 +321,7 @@
     <string name="auto_download_title">Download new chapters</string>
     <string name="auto_download_summary">Queue new chapters of bookmarked manga as soon as an update check finds them</string>
     <string name="in_library_badge">In library</string>
+    <string name="chapter_view">Chapter view</string>
+    <string name="chapters_oldest_first">Oldest first</string>
+    <string name="chapters_hide_read">Hide read chapters</string>
 </resources>
