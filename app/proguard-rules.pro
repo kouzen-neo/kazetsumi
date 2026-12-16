@@ -8,6 +8,9 @@
 -keep class com.kazetsumi.app.library.LibraryFile { *; }
 -keep class com.kazetsumi.app.library.LibraryManga { *; }
 -keep class com.kazetsumi.app.library.LibraryChapter { *; }
+-keep class com.kazetsumi.app.library.BackupFile { *; }
+-keep class com.kazetsumi.app.library.RecentFile { *; }
+-keep class com.kazetsumi.app.library.RecentManga { *; }
 -keep class * extends com.google.gson.reflect.TypeToken
 
 # WorkManager instantiates workers by class name.

@@ -83,13 +83,32 @@ fun CoverTile(
     subtitle: String?,
     onClick: () -> Unit,
     dimmed: Boolean = false,
+    /** Short label drawn on the cover's top corner, such as "In library". */
+    badge: String? = null,
 ) {
     val coverAlpha by animateFloatAsState(if (dimmed) DIMMED_ALPHA else 1f, label = "coverAlpha")
     Column(
         Modifier.clip(RoundedCornerShape(Dimens.CoverCorner)).clickable(onClick = onClick),
         verticalArrangement = Arrangement.spacedBy(Dimens.SpaceXs),
     ) {
-        Cover(cover, Modifier.fillMaxWidth().graphicsLayer { alpha = coverAlpha })
+        Box {
+            Cover(cover, Modifier.fillMaxWidth().graphicsLayer { alpha = coverAlpha })
+            if (badge != null) {
+                Text(
+                    badge,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.inverseOnSurface,
+                    maxLines = 1,
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopStart)
+                            .padding(Dimens.SpaceXs)
+                            .clip(RoundedCornerShape(Dimens.CoverBadgeCorner))
+                            .background(MaterialTheme.colorScheme.inverseSurface)
+                            .padding(horizontal = Dimens.SpaceS, vertical = Dimens.SpaceXs),
+                )
+            }
+        }
         Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (subtitle != null) {
             Text(

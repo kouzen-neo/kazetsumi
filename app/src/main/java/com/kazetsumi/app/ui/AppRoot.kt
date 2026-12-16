@@ -44,7 +44,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.kazetsumi.app.R
+import com.kazetsumi.app.Shortcuts
 import com.kazetsumi.app.ui.browse.BrowseScreen
+import com.kazetsumi.app.ui.browse.GlobalSearchScreen
 import com.kazetsumi.app.ui.browse.MangaDetailScreen
 import com.kazetsumi.app.ui.browser.BrowserScreen
 import com.kazetsumi.app.ui.chapters.ChaptersScreen
@@ -70,6 +72,8 @@ import kotlinx.coroutines.flow.StateFlow
 fun AppRoot(
     sharedUrl: StateFlow<String?>,
     onSharedUrlHandled: () -> Unit,
+    shortcut: StateFlow<String?>,
+    onShortcutHandled: () -> Unit,
 ) {
     val nav = rememberNavController()
     val hazeState = rememberHazeState()
@@ -83,6 +87,18 @@ fun AppRoot(
     var showAddLink by remember { mutableStateOf(false) }
     val snackbars = remember { SnackbarHostState() }
     val messages = remember(snackbars) { AppMessages(snackbars, container.appScope) }
+
+    val pendingShortcut by shortcut.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingShortcut) {
+        when (pendingShortcut) {
+            Shortcuts.LIBRARY -> nav.navigateToTab(Routes.LIBRARY)
+            Shortcuts.DOWNLOADS -> nav.navigateToTab(Routes.DOWNLOADS)
+            Shortcuts.ADD_LINK -> showAddLink = true
+            null -> return@LaunchedEffect
+            else -> Unit
+        }
+        onShortcutHandled()
+    }
 
     val pending by sharedUrl.collectAsStateWithLifecycle()
     LaunchedEffect(pending) {
@@ -205,6 +221,14 @@ private fun AppNavHost(nav: NavHostController) {
             BrowseScreen(
                 onOpenManga = { source, id -> nav.navigate(Routes.manga(source, id)) },
                 onOpenBrowser = { nav.navigate(Routes.browser()) },
+                onSearchAll = { nav.navigate(Routes.searchAll(it)) },
+            )
+        }
+        composable(Routes.SEARCH_ALL, arguments = listOf(stringArg(Routes.ARG_QUERY))) { entry ->
+            GlobalSearchScreen(
+                initialQuery = entry.arguments?.getString(Routes.ARG_QUERY).orEmpty(),
+                onBack = back,
+                onOpenManga = { source, id -> nav.navigate(Routes.manga(source, id)) },
             )
         }
         composable(Routes.DOWNLOADS) { DownloadsScreen() }
@@ -258,6 +282,7 @@ private fun AppNavHost(nav: NavHostController) {
                 key = entry.arguments?.getString(Routes.ARG_KEY).orEmpty(),
                 onBack = back,
                 onRead = openLibraryChapter,
+                onReadOnline = openChapterReader,
                 onCheckNew = { nav.navigate(Routes.chapters(it)) },
                 onOpenSource = { source, id -> nav.navigate(Routes.manga(source, id)) },
             )

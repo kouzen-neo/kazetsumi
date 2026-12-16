@@ -28,6 +28,8 @@ object Routes {
     const val MANGA = "manga/{$ARG_SOURCE}/{$ARG_ID}"
     const val CHAPTERS = "chapters?$ARG_URL={$ARG_URL}"
     const val BROWSER = "browser?$ARG_URL={$ARG_URL}"
+    const val ARG_QUERY = "query"
+    const val SEARCH_ALL = "search_all?$ARG_QUERY={$ARG_QUERY}"
     const val LIBRARY_DETAIL = "library/{$ARG_KEY}"
     const val READER =
         "reader?$ARG_DIR={$ARG_DIR}&$ARG_PDF={$ARG_PDF}&$ARG_CBZ={$ARG_CBZ}&$ARG_URL={$ARG_URL}" +
@@ -43,6 +45,8 @@ object Routes {
     fun chapters(url: String) = "chapters?$ARG_URL=${Uri.encode(url)}"
 
     fun browser(url: String = "") = "browser?$ARG_URL=${Uri.encode(url)}"
+
+    fun searchAll(query: String) = "search_all?$ARG_QUERY=${Uri.encode(query)}"
 
     fun libraryDetail(key: String) = "library/${Uri.encode(key)}"
 

@@ -69,6 +69,8 @@ data class LibraryManga(
     val newChaptersCount: Int = 0,
     /** Chapter URLs already seen during previous update checks. */
     val knownChapterUrls: Set<String> = emptySet(),
+    /** Reading mode chosen for this manga ("" uses the language default or the global setting). */
+    val readerMode: String = "",
 )
 
 private data class LibraryFile(
@@ -120,7 +122,7 @@ class LibraryStore(
                 title = ref.title.ifEmpty { existing?.title.orEmpty() },
                 site = ref.site,
                 url = ref.url,
-                coverUrl = ref.coverUrl ?: existing?.coverUrl,
+                coverUrl = keptCover(existing?.coverUrl) ?: ref.coverUrl ?: existing?.coverUrl,
                 chapters = chapters,
                 updatedAt = chapter.downloadedAt,
                 bookmarked = existing?.bookmarked ?: false,
@@ -129,6 +131,7 @@ class LibraryStore(
                 lastReadChapterUrl = existing?.lastReadChapterUrl.orEmpty(),
                 lastReadPage = existing?.lastReadPage ?: 0,
                 category = existing?.category.orEmpty(),
+                readerMode = existing?.readerMode.orEmpty(),
                 newChaptersCount = existing?.newChaptersCount ?: 0,
                 knownChapterUrls = existing?.knownChapterUrls.orEmpty() + chapter.url,
             )
@@ -167,7 +170,7 @@ class LibraryStore(
                         val updated =
                             existing.copy(
                                 title = ref.title.ifEmpty { existing.title },
-                                coverUrl = ref.coverUrl ?: existing.coverUrl,
+                                coverUrl = keptCover(existing.coverUrl) ?: ref.coverUrl ?: existing.coverUrl,
                                 sourceId = sourceId.ifEmpty { existing.sourceId },
                                 bookmarked = nowBookmarked,
                                 updatedAt = if (nowBookmarked) now else existing.updatedAt,
@@ -186,6 +189,28 @@ class LibraryStore(
         category: String,
     ) = update { list, read ->
         list.map { if (it.key == key) it.copy(category = category) else it } to read
+    }
+
+    /** Replaces the cover shown for a Library entry. */
+    suspend fun setCover(
+        key: String,
+        coverUrl: String,
+    ) = update { list, read ->
+        list.map { if (it.key == key) it.copy(coverUrl = coverUrl) else it } to read
+    }
+
+    /** Takes [category] off every manga that has it (used when a custom category is removed). */
+    suspend fun clearCategory(category: String) =
+        update { list, read ->
+            list.map { if (it.category == category) it.copy(category = CATEGORY_NONE) else it } to read
+        }
+
+    /** Remembers the reading mode for one manga. */
+    suspend fun setReaderMode(
+        key: String,
+        mode: String,
+    ) = update { list, read ->
+        list.map { if (it.key == key) it.copy(readerMode = mode) else it } to read
     }
 
     /** Saves the current page position for resume-reading without marking the chapter finished yet. */
@@ -234,6 +259,18 @@ class LibraryStore(
         }
     }
 
+    /** Marks several chapters as read without moving the last-read position. */
+    suspend fun markChaptersRead(
+        mangaKey: String,
+        chapterUrls: Collection<String>,
+    ) {
+        if (chapterUrls.isEmpty()) return
+        update { list, read ->
+            val nextList = list.map { if (it.key == mangaKey) it.copy(readChapters = it.readChapters + chapterUrls) else it }
+            nextList to read + chapterUrls
+        }
+    }
+
     /** Flips a chapter between read and unread. */
     suspend fun toggleChapterRead(
         chapterUrl: String,
@@ -263,12 +300,13 @@ class LibraryStore(
     /**
      * Compares [latestChapterUrls] against what was previously known for [key].
      * The first check seeds the baseline without inflating the badge; subsequent checks count new chapters.
+     * Returns the URLs found new by this check.
      */
     suspend fun recordChapterScan(
         key: String,
         latestChapterUrls: Set<String>,
-    ): Int {
-        var added = 0
+    ): Set<String> {
+        var added = emptySet<String>()
         update { list, read ->
             val next =
                 list.map { manga ->
@@ -278,7 +316,7 @@ class LibraryStore(
                         manga.copy(knownChapterUrls = latestChapterUrls)
                     } else {
                         val fresh = latestChapterUrls - baseline
-                        added = fresh.size
+                        added = fresh
                         manga.copy(
                             knownChapterUrls = baseline + latestChapterUrls,
                             newChaptersCount = manga.newChaptersCount + fresh.size,
@@ -351,6 +389,17 @@ class LibraryStore(
                 )
             (listOf(merged) + list.filterNot { it.key == manga.key }).sortedByDescending { it.updatedAt } to read
         }
+
+    /** Merges a backup into the Library; see [LibraryBackup.merge]. */
+    suspend fun restoreBackup(backup: BackupFile): RestoreResult {
+        var result = RestoreResult(0, 0)
+        update { list, read ->
+            val (manga, readUrls, counts) = LibraryBackup.merge(list, read, backup.manga, backup.readUrls, LibraryBackup::filesExist)
+            result = counts
+            manga to readUrls
+        }
+        return result
+    }
 
     /** Deletes files of removed chapters (image folders, PDFs, or CBZs) that no Library entry uses any more. */
     suspend fun purgeChapters(chapters: List<LibraryChapter>) =
@@ -425,7 +474,11 @@ class LibraryStore(
         if (!temp.renameTo(file)) throw IOException("Could not save the library")
     }
 
+    /** A cover the user picked from a page (a local file) is kept over the source's cover. */
+    private fun keptCover(current: String?): String? = current?.takeIf { it.startsWith(FILE_COVER_PREFIX) }
+
     companion object {
+        private const val FILE_COVER_PREFIX = "file:"
         const val FORMAT_VERSION = 1
         const val CATEGORY_NONE = ""
         const val CATEGORY_READING = "READING"

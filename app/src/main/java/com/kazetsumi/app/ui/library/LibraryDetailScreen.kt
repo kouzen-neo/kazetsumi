@@ -1,6 +1,7 @@
 package com.kazetsumi.app.ui.library
 
 import android.content.Intent
+import android.text.format.Formatter
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -25,6 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
@@ -32,12 +36,18 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Done
+import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.RemoveDone
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,13 +56,18 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -71,11 +86,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kazetsumi.app.R
+import com.kazetsumi.app.library.ContinueTarget
 import com.kazetsumi.app.library.LibraryChapter
 import com.kazetsumi.app.library.LibraryManga
 import com.kazetsumi.app.library.LibraryStore
 import com.kazetsumi.app.library.MangaRef
 import com.kazetsumi.app.library.PdfQuality
+import com.kazetsumi.app.library.ReadingProgress
+import com.kazetsumi.app.library.StorageUsage
+import com.kazetsumi.app.settings.Settings
 import com.kazetsumi.app.share.ShareActions
 import com.kazetsumi.app.ui.components.ChapterDate
 import com.kazetsumi.app.ui.components.Cover
@@ -84,7 +103,9 @@ import com.kazetsumi.app.ui.components.appContainer
 import com.kazetsumi.app.ui.components.screenContentPadding
 import com.kazetsumi.app.ui.theme.Corners
 import com.kazetsumi.app.ui.theme.Dimens
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.IOException
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -93,6 +114,7 @@ fun LibraryDetailScreen(
     key: String,
     onBack: () -> Unit,
     onRead: (chapter: LibraryChapter, mangaKey: String) -> Unit,
+    onReadOnline: (chapterUrl: String, label: String, mangaKey: String) -> Unit,
     onCheckNew: (String) -> Unit,
     onOpenSource: (source: String, id: String) -> Unit,
 ) {
@@ -111,6 +133,10 @@ fun LibraryDetailScreen(
     // The chapter waiting to be translated while the "Kazeko is needed" dialog shows.
     var kazekoMissing by remember { mutableStateOf<LibraryChapter?>(null) }
     val selecting = selected.isNotEmpty()
+    val oldestFirst by container.settings.oldestFirst.flow
+        .collectAsStateWithLifecycle()
+    val hideRead by container.settings.hideRead.flow
+        .collectAsStateWithLifecycle()
     BackHandler(enabled = selecting) { selected = emptySet() }
 
     // Removal is immediate in the list; the files go only once the Undo message has passed.
@@ -274,6 +300,12 @@ fun LibraryDetailScreen(
                     },
                     actions = {
                         if (manga != null) {
+                            ChapterViewMenu(
+                                oldestFirst = oldestFirst,
+                                onOldestFirst = container.settings.oldestFirst::set,
+                                hideRead = hideRead,
+                                onHideRead = container.settings.hideRead::set,
+                            )
                             IconButton(onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                 scope.launch {
@@ -311,9 +343,18 @@ fun LibraryDetailScreen(
             verticalArrangement = Arrangement.spacedBy(Dimens.SpaceS),
         ) {
             item {
+                val target = ReadingProgress.continueTarget(manga, readUrls)
                 Header(
                     manga = manga,
                     hasNativeSource = hasNativeSource,
+                    continueTarget = target,
+                    onContinue = {
+                        val local = target?.local
+                        when {
+                            local != null -> onRead(local, manga.key)
+                            target != null -> onReadOnline(target.chapterUrl, target.label, manga.key)
+                        }
+                    },
                     onCategory = { cat -> scope.launch { library.setCategory(manga.key, cat) } },
                     onBrowseChapters = {
                         if (hasNativeSource) {
@@ -334,28 +375,46 @@ fun LibraryDetailScreen(
                     )
                 }
             }
-            items(manga.chapters, key = { it.url }) { chapter ->
+            val shown =
+                manga.chapters
+                    .filterNot { hideRead && (it.url in readUrls || it.url in manga.readChapters) }
+                    .let { if (oldestFirst) it.reversed() else it }
+            items(shown, key = { it.url }) { chapter ->
                 val isRead = chapter.url in readUrls || chapter.url in manga.readChapters
-                ChapterCard(
-                    chapter = chapter,
+                SwipeChapter(
                     isRead = isRead,
-                    selecting = selecting,
-                    isSelected = chapter.url in selected,
-                    onClick = { if (selecting) toggle(chapter) else onRead(chapter, manga.key) },
-                    onLongClick = { toggle(chapter) },
-                    onTranslate = {
-                        if (ShareActions.isKazekoInstalled(context)) {
-                            translate(chapter)
-                        } else {
-                            kazekoMissing = chapter
-                        }
-                    },
-                    onToggleRead = {
-                        scope.launch { library.toggleChapterRead(chapter.url, manga.key) }
-                    },
-                    onShare = { format -> share(listOf(chapter), format) },
+                    enabled = !selecting,
+                    onToggleRead = { scope.launch { library.toggleChapterRead(chapter.url, manga.key) } },
                     onDelete = { delete(listOf(chapter)) },
-                )
+                ) {
+                    ChapterCard(
+                        chapter = chapter,
+                        isRead = isRead,
+                        selecting = selecting,
+                        isSelected = chapter.url in selected,
+                        onClick = { if (selecting) toggle(chapter) else onRead(chapter, manga.key) },
+                        onLongClick = { toggle(chapter) },
+                        onTranslate = {
+                            if (ShareActions.isKazekoInstalled(context)) {
+                                translate(chapter)
+                            } else {
+                                kazekoMissing = chapter
+                            }
+                        },
+                        onToggleRead = {
+                            scope.launch { library.toggleChapterRead(chapter.url, manga.key) }
+                        },
+                        onMarkPrevious = {
+                            val urls = ReadingProgress.upToAndIncluding(manga.chapters.map { it.url }, chapter.url)
+                            scope.launch {
+                                library.markChaptersRead(manga.key, urls)
+                                messages.show(resources.getQuantityString(R.plurals.chapters_marked_read, urls.size, urls.size))
+                            }
+                        },
+                        onShare = { format -> share(listOf(chapter), format) },
+                        onDelete = { delete(listOf(chapter)) },
+                    )
+                }
             }
         }
     }
@@ -375,6 +434,8 @@ private fun siteName(site: String) = SITE_NAMES[site.lowercase()] ?: site.replac
 private fun Header(
     manga: LibraryManga,
     hasNativeSource: Boolean,
+    continueTarget: ContinueTarget?,
+    onContinue: () -> Unit,
     onCategory: (String) -> Unit,
     onBrowseChapters: () -> Unit,
     modifier: Modifier = Modifier,
@@ -393,9 +454,13 @@ private fun Header(
                     maxLines = TITLE_MAX_LINES,
                     overflow = TextOverflow.Ellipsis,
                 )
+                val size by produceState(0L, manga.chapters) {
+                    value = withContext(Dispatchers.IO) { StorageUsage.bytes(manga.chapters) }
+                }
                 Text(
                     listOf(
                         siteName(manga.site),
+                        if (size > 0) Formatter.formatShortFileSize(context, size) else "",
                         if (manga.chapters.isEmpty() && manga.bookmarked) {
                             stringResource(R.string.bookmarked_label)
                         } else {
@@ -405,6 +470,22 @@ private fun Header(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (continueTarget != null) {
+                    Button(onClick = onContinue) {
+                        Icon(Icons.AutoMirrored.Rounded.MenuBook, null, Modifier.size(Dimens.IconXs))
+                        Spacer(Modifier.width(Dimens.SpaceS))
+                        Text(stringResource(R.string.continue_reading), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (continueTarget.label.isNotEmpty()) {
+                        Text(
+                            continueTarget.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
                 if (hasNativeSource || manga.url.isNotEmpty()) {
                     FilledTonalButton(onClick = onBrowseChapters) {
                         Text(stringResource(if (hasNativeSource) R.string.browse_chapters else R.string.check_new_chapters))
@@ -412,20 +493,26 @@ private fun Header(
                 }
             }
         }
+        val settings = appContainer().settings
+        val custom by settings.customCategories.flow
+            .collectAsStateWithLifecycle()
+        var editing by remember { mutableStateOf(false) }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimens.SpaceS)) {
-            listOf(
-                LibraryStore.CATEGORY_READING to R.string.category_reading,
-                LibraryStore.CATEGORY_TO_TRANSLATE to R.string.category_to_translate,
-                LibraryStore.CATEGORY_COMPLETED to R.string.category_completed,
-            ).forEach { (cat, labelRes) ->
+            (BUILT_IN_CATEGORIES.map { it.first } + Settings.splitLines(custom)).forEach { cat ->
                 val active = manga.category == cat
                 FilterChip(
                     selected = active,
                     onClick = { onCategory(if (active) LibraryStore.CATEGORY_NONE else cat) },
-                    label = { Text(stringResource(labelRes)) },
+                    label = { Text(categoryLabel(cat)) },
                 )
             }
+            AssistChip(
+                onClick = { editing = true },
+                label = { Text(stringResource(R.string.categories_edit)) },
+                leadingIcon = { Icon(Icons.Rounded.Edit, null, Modifier.size(Dimens.IconXs)) },
+            )
         }
+        if (editing) CategoriesDialog(onDismiss = { editing = false })
     }
 }
 
@@ -439,6 +526,7 @@ private fun ChapterCard(
     onLongClick: () -> Unit,
     onTranslate: () -> Unit,
     onToggleRead: () -> Unit,
+    onMarkPrevious: () -> Unit,
     onShare: (ShareActions.ExportFormat) -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -501,7 +589,7 @@ private fun ChapterCard(
             Spacer(Modifier.width(Dimens.SpaceXs))
             Text(stringResource(R.string.translate), style = MaterialTheme.typography.labelMedium)
         }
-        ChapterMenu(isRead, onToggleRead, onShare, onDelete)
+        ChapterMenu(isRead, onToggleRead, onMarkPrevious, onShare, onDelete)
     }
 }
 
@@ -509,6 +597,7 @@ private fun ChapterCard(
 private fun ChapterMenu(
     isRead: Boolean,
     onToggleRead: () -> Unit,
+    onMarkPrevious: () -> Unit,
     onShare: (ShareActions.ExportFormat) -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -522,6 +611,14 @@ private fun ChapterMenu(
                 onClick = {
                     open = false
                     onToggleRead()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.mark_previous_read)) },
+                leadingIcon = { Icon(Icons.Rounded.DoneAll, null) },
+                onClick = {
+                    open = false
+                    onMarkPrevious()
                 },
             )
             DropdownMenuItem(
@@ -550,6 +647,129 @@ private fun ChapterMenu(
             )
         }
     }
+}
+
+/** Adds and removes custom categories; removing one takes it off every manga. */
+@Composable
+private fun CategoriesDialog(onDismiss: () -> Unit) {
+    val container = appContainer()
+    val settings = container.settings
+    val custom by settings.customCategories.flow
+        .collectAsStateWithLifecycle()
+    val names = Settings.splitLines(custom)
+    var name by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.categories_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Dimens.SpaceS)) {
+                names.forEach { category ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(category, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        IconButton(onClick = {
+                            settings.removeCategory(category)
+                            container.appScope.launch { container.library.clearCategory(category) }
+                        }) { Icon(Icons.Rounded.Delete, stringResource(R.string.delete)) }
+                    }
+                }
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(stringResource(R.string.categories_new)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    settings.addCategory(name)
+                    name = ""
+                },
+                enabled = isValidCustomCategory(name, names),
+            ) { Text(stringResource(R.string.categories_add)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.done)) } },
+    )
+}
+
+/** Toolbar menu for chapter order and hiding read chapters. */
+@Composable
+private fun ChapterViewMenu(
+    oldestFirst: Boolean,
+    onOldestFirst: (Boolean) -> Unit,
+    hideRead: Boolean,
+    onHideRead: (Boolean) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, stringResource(R.string.chapter_view)) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.chapters_oldest_first)) },
+                trailingIcon = { Checkbox(checked = oldestFirst, onCheckedChange = null) },
+                onClick = { onOldestFirst(!oldestFirst) },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.chapters_hide_read)) },
+                trailingIcon = { Checkbox(checked = hideRead, onCheckedChange = null) },
+                onClick = { onHideRead(!hideRead) },
+            )
+        }
+    }
+}
+
+/** Swipe right toggles read, swipe left deletes (the caller shows Undo). */
+@Composable
+private fun SwipeChapter(
+    isRead: Boolean,
+    enabled: Boolean,
+    onToggleRead: () -> Unit,
+    onDelete: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val state =
+        rememberSwipeToDismissBoxState(
+            confirmValueChange = { value ->
+                when (value) {
+                    SwipeToDismissBoxValue.StartToEnd -> onToggleRead()
+                    SwipeToDismissBoxValue.EndToStart -> onDelete()
+                    SwipeToDismissBoxValue.Settled -> Unit
+                }
+                // Always spring back; a deleted row leaves the list on its own.
+                false
+            },
+        )
+    SwipeToDismissBox(
+        state = state,
+        enableDismissFromStartToEnd = enabled,
+        enableDismissFromEndToStart = enabled,
+        backgroundContent = {
+            val direction = state.dismissDirection
+            val (icon, alignment, tint) =
+                when (direction) {
+                    SwipeToDismissBoxValue.StartToEnd ->
+                        Triple(
+                            if (isRead) Icons.Rounded.RemoveDone else Icons.Rounded.Done,
+                            Alignment.CenterStart,
+                            MaterialTheme.colorScheme.onSurface,
+                        )
+                    SwipeToDismissBoxValue.EndToStart -> Triple(Icons.Rounded.Delete, Alignment.CenterEnd, MaterialTheme.colorScheme.error)
+                    SwipeToDismissBoxValue.Settled -> Triple(null, Alignment.Center, MaterialTheme.colorScheme.onSurface)
+                }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(Corners.Card))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .padding(horizontal = Dimens.SpaceL),
+                contentAlignment = alignment,
+            ) {
+                if (icon != null) Icon(icon, null, tint = tint)
+            }
+        },
+    ) { content() }
 }
 
 /** Shown when Translate is tapped without Kazeko installed. */

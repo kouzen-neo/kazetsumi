@@ -5,6 +5,7 @@ import com.kazetsumi.app.BuildConfig
 import com.kazetsumi.app.browser.AdFilters
 import com.kazetsumi.app.browser.CookieExport
 import com.kazetsumi.app.browser.DohWebFetcher
+import com.kazetsumi.app.download.DownloadItem
 import com.kazetsumi.app.download.DownloadNotifier
 import com.kazetsumi.app.download.DownloadRequest
 import com.kazetsumi.app.download.DownloadScheduler
@@ -16,6 +17,7 @@ import com.kazetsumi.app.engine.EngineRunner
 import com.kazetsumi.app.engine.EngineUpdater
 import com.kazetsumi.app.library.LibraryStore
 import com.kazetsumi.app.library.LibraryUpdates
+import com.kazetsumi.app.library.RecentStore
 import com.kazetsumi.app.net.Http
 import com.kazetsumi.app.settings.Settings
 import com.kazetsumi.app.sites.SiteCatalog
@@ -44,6 +46,7 @@ class AppContainer(
     val notifier = DownloadNotifier(context)
     val scheduler = DownloadScheduler(context)
     val library = LibraryStore(context)
+    val recent = RecentStore(context)
 
     /** Native Browse sources come from the downloaded source pack (built in for debug builds). */
     val packs = SourcePacks(context) { httpClient }.apply { loadAtStart() }
@@ -65,6 +68,13 @@ class AppContainer(
 
     fun engineOptions() = EngineOptions(useDoh = settings.useDoh.value, cookies = cookies.file())
 
-    fun enqueue(requests: List<DownloadRequest>) =
-        scheduler.enqueue(requests, settings.wifiOnly.value, settings.parallelDownloads.value.toIntOrNull() ?: 1)
+    private val parallelism get() = settings.parallelDownloads.value.toIntOrNull() ?: 1
+
+    fun enqueue(requests: List<DownloadRequest>) = scheduler.enqueue(requests, settings.wifiOnly.value, parallelism)
+
+    fun retryDownload(item: DownloadItem) = scheduler.retry(item, settings.wifiOnly.value, parallelism)
+
+    fun resumeDownloads(items: List<DownloadItem>) = scheduler.resumeAll(items, settings.wifiOnly.value, parallelism)
+
+    fun startDownloadNow(item: DownloadItem) = scheduler.startNow(item, settings.wifiOnly.value)
 }

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.kazetsumi.app.AppContainer
 import com.kazetsumi.app.download.DownloadRequest
 import com.kazetsumi.app.library.MangaRef
+import com.kazetsumi.app.library.ReadingProgress
 import com.kazetsumi.source.api.MangaDetails
 import com.kazetsumi.source.api.SourceChapter
 import kotlinx.coroutines.Dispatchers
@@ -108,14 +109,39 @@ class MangaDetailViewModel(
     /** Queues the selected chapters, oldest first; returns how many were added. */
     fun download(label: (SourceChapter) -> String): Int {
         val current = _state.value
-        val ref = mangaRef() ?: return 0
-        val requests =
-            current.chapters
-                .filter { it.url in current.selected }
-                .reversed()
-                .map { DownloadRequest(it.url, label(it), ref, sourceId = id, language = it.language) }
-        container.enqueue(requests)
+        val added = queue(current.chapters.filter { it.url in current.selected }.reversed(), label)
         _state.update { it.copy(selected = emptySet()) }
+        return added
+    }
+
+    /**
+     * Queues up to [count] unread chapters that are not downloaded yet, continuing after the newest
+     * chapter already read; returns how many were added.
+     */
+    fun downloadNextUnread(
+        count: Int,
+        readUrls: Set<String>,
+        label: (SourceChapter) -> String,
+    ): Int {
+        val chapters = _state.value.chapters
+        val urls =
+            ReadingProgress.nextUnread(
+                newestFirst = chapters.map { it.url },
+                isRead = { it in readUrls },
+                isDownloaded = { container.library.findChapter(it) != null },
+                count = count,
+            )
+        val byUrl = chapters.associateBy { it.url }
+        return queue(urls.mapNotNull(byUrl::get), label)
+    }
+
+    private fun queue(
+        oldestFirst: List<SourceChapter>,
+        label: (SourceChapter) -> String,
+    ): Int {
+        val ref = mangaRef() ?: return 0
+        val requests = oldestFirst.map { DownloadRequest(it.url, label(it), ref, sourceId = id, language = it.language) }
+        container.enqueue(requests)
         return requests.size
     }
 

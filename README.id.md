@@ -50,6 +50,16 @@ lain di browser bawaan, unduh chapter di latar belakang, lalu baca tanpa interne
   dengan mode Webtoon, Paged RTL (manga), dan Paged LTR lengkap dengan zoom, brightness,
   keep-screen-on, lanjut halaman terakhir, serta navigasi chapter sebelumnya/berikutnya untuk
   gambar lokal, PDF, CBZ, dan chapter online, plus ekspor CBZ/PDF per chapter maupun gabung volume.
+- **Lanjut baca dengan cepat**: tombol Continue reading, tandai chapter sebelumnya sudah dibaca,
+  unduh chapter belum dibaca berikutnya, unduh otomatis chapter baru (opsional), ganti halaman
+  dengan tombol volume, mode baca yang diingat per manga, dan penanda In library di Browse.
+- **Backup dan restore**: Library, progres baca, dan pengaturan dalam satu file JSON.
+- **Tambahan Library dan pembaca**: tampilan list, kategori buatan sendiri, urutan chapter dan
+  sembunyikan yang sudah dibaca, geser untuk aksi, info halaman/jam/baterai, warna latar dan
+  pemangkas tepi halaman, tekan lama halaman untuk bagikan, simpan, atau jadikan sampul, hapus
+  setelah dibaca, ukuran penyimpanan, dan statistik.
+- **Tambahan Downloads dan Browse**: Pause/Resume semua dan Start now, riwayat pencarian, Recently
+  viewed, cari di semua source, dan shortcut di ikon aplikasi.
 - **Translate**: mengirim chapter ke aplikasi penerjemah, lengkap dengan judul, chapter, dan
   sampulnya.
 - **Situs yang diblokir**: DNS-over-HTTPS untuk unduhan, dan sebagai cadangan untuk halaman yang

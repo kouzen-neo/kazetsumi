@@ -1,6 +1,7 @@
 package com.kazetsumi.app.download
 
 import android.content.Context
+import androidx.core.content.edit
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
@@ -12,7 +13,8 @@ import androidx.work.workDataOf
 import com.kazetsumi.app.engine.ErrorKind
 import com.kazetsumi.app.library.MangaRef
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import java.util.UUID
 
 /** Keys of the work input, progress and output data. */
@@ -63,8 +65,11 @@ sealed interface DownloadState {
 
     data object Cancelled : DownloadState
 
+    /** Stopped by Pause all; Resume all queues it again. */
+    data object Paused : DownloadState
+
     val active get() = this is Queued || this is Running
-    val retryable get() = this is Failed || this is Cancelled
+    val retryable get() = this is Failed || this is Cancelled || this is Paused
 }
 
 data class DownloadItem(
@@ -85,6 +90,13 @@ class DownloadScheduler(
 ) {
     private val workManager = WorkManager.getInstance(context)
     private var nextLane = 0
+    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /** Work ids stopped by [pauseAll]; they show as paused instead of cancelled. */
+    private val paused = MutableStateFlow(prefs.getStringSet(PAUSED_KEY, emptySet()).orEmpty())
+
+    /** Work ids replaced by a resumed, retried, or started-now copy; left out of [items]. */
+    private val hidden = MutableStateFlow(prefs.getStringSet(HIDDEN_KEY, emptySet()).orEmpty())
 
     fun enqueue(
         requests: List<DownloadRequest>,
@@ -112,8 +124,70 @@ class DownloadScheduler(
         workManager.cancelWorkById(id)
     }
 
+    /** Stops every queued and running download and remembers them for [resumeAll]. */
+    fun pauseAll(items: List<DownloadItem>) {
+        val ids = items.filter { it.state.active && it.request != null }.map { it.id.toString() }
+        save(PAUSED_KEY, paused, paused.value + ids)
+        cancelAll()
+    }
+
+    /** Queues every paused download again, in the order they were added. */
+    fun resumeAll(
+        items: List<DownloadItem>,
+        wifiOnly: Boolean,
+        parallelism: Int,
+    ) {
+        val toResume = items.filter { it.state is DownloadState.Paused }
+        replace(toResume, wifiOnly, parallelism)
+        save(PAUSED_KEY, paused, paused.value - toResume.map { it.id.toString() }.toSet())
+    }
+
+    /** Queues [item] again and hides the failed, cancelled, or paused entry. */
+    fun retry(
+        item: DownloadItem,
+        wifiOnly: Boolean,
+        parallelism: Int,
+    ) {
+        replace(listOf(item), wifiOnly, parallelism)
+        save(PAUSED_KEY, paused, paused.value - item.id.toString())
+    }
+
+    /**
+     * Downloads a queued chapter right away in its own lane. The queued entry is hidden; when its
+     * turn comes, gallery-dl finds the files already there and finishes at once.
+     */
+    fun startNow(
+        item: DownloadItem,
+        wifiOnly: Boolean,
+    ) {
+        val request = item.request ?: return
+        workManager.beginUniqueWork(NOW_QUEUE_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, buildWork(request, wifiOnly)).enqueue()
+        save(HIDDEN_KEY, hidden, hidden.value + item.id.toString())
+    }
+
+    private fun replace(
+        items: List<DownloadItem>,
+        wifiOnly: Boolean,
+        parallelism: Int,
+    ) {
+        val requests = items.mapNotNull { it.request }
+        if (requests.isEmpty()) return
+        enqueue(requests, wifiOnly, parallelism)
+        save(HIDDEN_KEY, hidden, hidden.value + items.map { it.id.toString() })
+    }
+
+    private fun save(
+        key: String,
+        flow: MutableStateFlow<Set<String>>,
+        value: Set<String>,
+    ) {
+        prefs.edit { putStringSet(key, value) }
+        flow.value = value
+    }
+
     fun cancelAll() {
         workManager.cancelUniqueWork(QUEUE_NAME)
+        workManager.cancelUniqueWork(NOW_QUEUE_NAME)
         for (lane in 1 until MAX_PARALLEL) {
             workManager.cancelUniqueWork("$QUEUE_NAME-$lane")
         }
@@ -122,11 +196,23 @@ class DownloadScheduler(
     /** Forgets finished, failed and cancelled downloads. */
     fun clearFinished() {
         workManager.pruneWork()
+        save(HIDDEN_KEY, hidden, emptySet())
+        save(PAUSED_KEY, paused, emptySet())
     }
 
     fun items(): Flow<List<DownloadItem>> =
-        workManager.getWorkInfosByTagFlow(TAG).map { infos ->
-            infos.sortedBy { info -> info.tags.firstOrNull { it.startsWith(ORDER_TAG) } }.map { it.toItem() }
+        combine(workManager.getWorkInfosByTagFlow(TAG), paused, hidden) { infos, pausedIds, hiddenIds ->
+            infos
+                .filterNot { it.id.toString() in hiddenIds }
+                .sortedBy { info -> info.tags.firstOrNull { it.startsWith(ORDER_TAG) } }
+                .map { info ->
+                    val item = info.toItem()
+                    if (item.state is DownloadState.Cancelled && info.id.toString() in pausedIds) {
+                        item.copy(state = DownloadState.Paused)
+                    } else {
+                        item
+                    }
+                }
         }
 
     private fun buildWork(
@@ -218,6 +304,10 @@ class DownloadScheduler(
 
     private companion object {
         const val QUEUE_NAME = "downloads"
+        const val NOW_QUEUE_NAME = "downloads-now"
+        const val PREFS = "downloads"
+        const val PAUSED_KEY = "paused_ids"
+        const val HIDDEN_KEY = "hidden_ids"
         const val MAX_PARALLEL = 3
         const val TAG = "download"
         const val TITLE_TAG = "title:"

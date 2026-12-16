@@ -113,8 +113,15 @@ class BrowseViewModel(
 
     fun onQueryChange(query: String) = _state.update { it.copy(query = query) }
 
+    /** Runs a search from the history chips. */
+    fun searchFor(query: String) {
+        onQueryChange(query)
+        search()
+    }
+
     fun search() {
         if (_state.value.query.isBlank()) return setMode(BrowseMode.POPULAR)
+        container.settings.rememberSearch(_state.value.query)
         restart { it.copy(mode = BrowseMode.SEARCH) }
     }
 

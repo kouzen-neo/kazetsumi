@@ -55,8 +55,50 @@ class Settings(
             allowed = setOf(READER_WEBTOON, READER_PAGED_RTL, READER_PAGED_LTR),
         )
 
+    /** Small page, clock, and battery line while the reader controls are hidden. */
+    val readerInfo = BooleanSetting(prefs, "reader_info", default = false)
+
+    /** Reader background: "BLACK", "GRAY", or "WHITE". */
+    val readerBackground =
+        StringSetting(
+            prefs,
+            "reader_background",
+            default = BACKGROUND_BLACK,
+            allowed = setOf(BACKGROUND_BLACK, BACKGROUND_GRAY, BACKGROUND_WHITE),
+        )
+
+    /** Trim plain white or black borders around pages. */
+    val trimBorders = BooleanSetting(prefs, "trim_borders", default = false)
+
     /** Keep the screen awake while reading. */
     val keepScreenOn = BooleanSetting(prefs, "keep_screen_on", default = true)
+
+    /** Library layout: "GRID" of covers or "LIST" rows. */
+    val libraryLayout = StringSetting(prefs, "library_layout", default = LAYOUT_GRID, allowed = setOf(LAYOUT_GRID, LAYOUT_LIST))
+
+    /** Recent Browse searches, newest first, one per line. */
+    val searchHistory = StringSetting(prefs, "search_history", default = "")
+
+    fun rememberSearch(query: String) {
+        val clean = query.trim()
+        if (clean.isEmpty()) return
+        val next = (listOf(clean) + splitLines(searchHistory.value).filterNot { it == clean }).take(SEARCH_HISTORY_LIMIT)
+        searchHistory.set(next.joinToString("\n"))
+    }
+
+    /** User-made Library categories, one per line, in the order they were added. */
+    val customCategories = StringSetting(prefs, "custom_categories", default = "")
+
+    /** [customCategories] as a list. */
+    val categoryList: List<String> get() = splitLines(customCategories.value)
+
+    fun addCategory(name: String) {
+        val clean = name.trim()
+        if (clean.isEmpty() || clean in categoryList) return
+        customCategories.set((categoryList + clean).joinToString("\n"))
+    }
+
+    fun removeCategory(name: String) = customCategories.set((categoryList - name).joinToString("\n"))
 
     /** Library sort order: "RECENT", "TITLE", or "UNREAD". */
     val librarySort =
@@ -94,8 +136,71 @@ class Settings(
     /** Chapter language for MangaDex; empty means every language. Other stored codes read as every language. */
     val language = StringSetting(prefs, "chapter_language", default = "", allowed = CHAPTER_LANGUAGES.toSet())
 
+    /** Turn reader pages with the volume keys. */
+    val volumeKeys = BooleanSetting(prefs, "volume_keys", default = false)
+
+    /** Queue chapters found by the new-chapter check for download right away. */
+    val autoDownload = BooleanSetting(prefs, "auto_download", default = false)
+
+    /** Delete a downloaded chapter once it has been read to the end and the reader closes. */
+    val deleteAfterReading = BooleanSetting(prefs, "delete_after_reading", default = false)
+
+    /** Library detail lists chapters oldest first instead of newest first. */
+    val oldestFirst = BooleanSetting(prefs, "chapters_oldest_first", default = false)
+
+    /** Library detail hides chapters already read. */
+    val hideRead = BooleanSetting(prefs, "chapters_hide_read", default = false)
+
+    private val booleans =
+        listOf(
+            useDoh,
+            wifiOnly,
+            showAdult,
+            saveToDownloads,
+            keepScreenOn,
+            checkUpdates,
+            browserDoh,
+            blockAds,
+            pureBlack,
+            volumeKeys,
+            autoDownload,
+            oldestFirst,
+            hideRead,
+            readerInfo,
+            deleteAfterReading,
+            trimBorders,
+        )
+    private val strings =
+        listOf(
+            downloadFormat,
+            pdfQuality,
+            parallelDownloads,
+            readerMode,
+            librarySort,
+            libraryLayout,
+            readerBackground,
+            customCategories,
+            searchHistory,
+            themeMode,
+            palette,
+            browseSource,
+            language,
+        )
+
+    /** Every user setting by key, for backups. Values are Boolean or String. */
+    fun exportValues(): Map<String, Any> = booleans.associate { it.key to it.value } + strings.associate { it.key to it.value }
+
+    /** Applies values from [exportValues]; unknown keys and values of the wrong type are skipped. */
+    fun importValues(values: Map<String, Any?>) {
+        booleans.forEach { setting -> (values[setting.key] as? Boolean)?.let(setting::set) }
+        strings.forEach { setting -> (values[setting.key] as? String)?.let(setting::set) }
+    }
+
     companion object {
         private const val FILE = "settings"
+
+        /** Non-blank lines of [text]. */
+        fun splitLines(text: String): List<String> = text.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
 
         /** MangaDex codes offered for chapters: every language, English, Japanese, Korean, Chinese. */
         val CHAPTER_LANGUAGES = listOf("", "en", "ja", "ko", "zh")
@@ -108,6 +213,12 @@ class Settings(
         const val READER_WEBTOON = "WEBTOON"
         const val READER_PAGED_RTL = "PAGED_RTL"
         const val READER_PAGED_LTR = "PAGED_LTR"
+        const val BACKGROUND_BLACK = "BLACK"
+        const val BACKGROUND_GRAY = "GRAY"
+        const val BACKGROUND_WHITE = "WHITE"
+        const val SEARCH_HISTORY_LIMIT = 8
+        const val LAYOUT_GRID = "GRID"
+        const val LAYOUT_LIST = "LIST"
         const val SORT_RECENT = "RECENT"
         const val SORT_TITLE = "TITLE"
         const val SORT_UNREAD = "UNREAD"
@@ -116,7 +227,7 @@ class Settings(
 
 class BooleanSetting(
     private val prefs: SharedPreferences,
-    private val key: String,
+    val key: String,
     default: Boolean,
 ) {
     private val state = MutableStateFlow(prefs.getBoolean(key, default))
@@ -131,10 +242,10 @@ class BooleanSetting(
 
 class StringSetting(
     private val prefs: SharedPreferences,
-    private val key: String,
+    val key: String,
     default: String,
     /** Values still offered; anything else stored (from an older version) reads as [default]. */
-    allowed: Set<String>? = null,
+    private val allowed: Set<String>? = null,
 ) {
     private val state =
         MutableStateFlow(
@@ -144,6 +255,7 @@ class StringSetting(
     val value get() = state.value
 
     fun set(value: String) {
+        if (allowed != null && value !in allowed) return
         prefs.edit { putString(key, value) }
         state.value = value
     }

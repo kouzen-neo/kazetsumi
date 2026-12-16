@@ -1,6 +1,10 @@
 package com.kazetsumi.app.ui.more
 
 import android.content.Intent
+import android.text.format.Formatter
+import android.util.Log
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,14 +15,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AutoDelete
+import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.Cookie
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Done
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.HighQuality
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Memory
@@ -26,7 +37,9 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Wifi
@@ -39,12 +52,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -53,7 +69,9 @@ import com.kazetsumi.app.R
 import com.kazetsumi.app.download.DownloadPaths
 import com.kazetsumi.app.engine.AppUpdateResult
 import com.kazetsumi.app.engine.EngineUpdateResult
+import com.kazetsumi.app.library.LibraryBackup
 import com.kazetsumi.app.library.LibraryUpdates
+import com.kazetsumi.app.library.StorageUsage
 import com.kazetsumi.app.settings.BooleanSetting
 import com.kazetsumi.app.settings.Settings
 import com.kazetsumi.app.settings.StringSetting
@@ -72,6 +90,12 @@ import com.kazetsumi.app.ui.theme.Dimens
 import com.kazetsumi.app.ui.theme.Palette
 import com.kazetsumi.app.ui.theme.ThemeMode
 import com.kazetsumi.app.ui.theme.wallpaperColorsSupported
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
+
+private const val TAG = "MoreScreen"
 
 /** Settings and app info as grouped blocks. */
 @Composable
@@ -111,6 +135,8 @@ fun MoreScreen(onSupportedSites: () -> Unit) {
                 )
             }
             item { ContentGroup() }
+            item { BackupGroup(viewModel) }
+            item { StatisticsGroup() }
             item { SourcesGroup() }
             item { EngineGroup(state, viewModel, onSupportedSites) }
             item { AboutGroup(state, viewModel) }
@@ -247,9 +273,112 @@ private fun ContentGroup() {
                     summary = stringResource(R.string.check_updates_summary),
                 )
             }
+            add {
+                SwitchRow(
+                    Icons.Rounded.DownloadForOffline,
+                    R.string.auto_download_title,
+                    R.string.auto_download_summary,
+                    settings.autoDownload,
+                )
+            }
+            add {
+                SwitchRow(
+                    Icons.Rounded.AutoDelete,
+                    R.string.delete_after_reading_title,
+                    R.string.delete_after_reading_summary,
+                    settings.deleteAfterReading,
+                )
+            }
             add { ChoiceRow(Icons.Rounded.Translate, R.string.language_title, languages, language, settings.language) }
         }
     SettingsGroup(stringResource(R.string.section_content), rows)
+}
+
+/** Totals over the Library: titles, chapters, pages, reading, and storage. */
+@Composable
+private fun StatisticsGroup() {
+    val container = appContainer()
+    val context = LocalContext.current
+    val manga by container.library.manga.collectAsStateWithLifecycle()
+    val readUrls by container.library.readUrls.collectAsStateWithLifecycle()
+    val chapters = manga.flatMap { it.chapters }
+    val size by produceState(0L, chapters) {
+        value = withContext(Dispatchers.IO) { StorageUsage.bytes(chapters) }
+    }
+    val rows =
+        listOf(
+            Triple(Icons.Rounded.CollectionsBookmark, R.string.stats_manga, manga.size.toString()),
+            Triple(Icons.Rounded.Download, R.string.stats_downloaded, chapters.size.toString()),
+            Triple(Icons.Rounded.Image, R.string.stats_pages, chapters.sumOf { it.pages }.toString()),
+            Triple(Icons.Rounded.Done, R.string.stats_read, readUrls.size.toString()),
+            Triple(Icons.Rounded.Storage, R.string.stats_storage, Formatter.formatShortFileSize(context, size)),
+        )
+    SettingsGroup(
+        stringResource(R.string.section_statistics),
+        rows.map { (icon, title, value) ->
+            val row: @Composable () -> Unit = {
+                SettingsRow(icon, stringResource(title)) {
+                    Text(value, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            row
+        },
+    )
+}
+
+/** Back up and restore the Library and settings through a JSON file the user picks. */
+@Composable
+private fun BackupGroup(viewModel: MoreViewModel) {
+    val messages = LocalAppMessages.current
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    val backUp =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(LibraryBackup.MIME_TYPE)) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            scope.launch {
+                try {
+                    viewModel.backUp(uri)
+                    messages.show(resources.getString(R.string.backup_done))
+                } catch (e: IOException) {
+                    Log.w(TAG, "Backup failed", e)
+                    messages.show(resources.getString(R.string.backup_failed, e.message.orEmpty()))
+                }
+            }
+        }
+    val restore =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            scope.launch {
+                try {
+                    val result = viewModel.restore(uri)
+                    messages.show(resources.getString(R.string.restore_done, result.manga, result.chapters))
+                } catch (e: IOException) {
+                    Log.w(TAG, "Restore failed", e)
+                    messages.show(resources.getString(R.string.restore_failed, e.message.orEmpty()))
+                }
+            }
+        }
+    SettingsGroup(
+        stringResource(R.string.section_backup),
+        listOf(
+            {
+                SettingsActionRow(
+                    Icons.Rounded.Backup,
+                    stringResource(R.string.backup_title),
+                    onClick = { backUp.launch(LibraryBackup.fileName(System.currentTimeMillis())) },
+                    summary = stringResource(R.string.backup_summary),
+                )
+            },
+            {
+                SettingsActionRow(
+                    Icons.Rounded.Restore,
+                    stringResource(R.string.restore_title),
+                    onClick = { restore.launch(arrayOf(LibraryBackup.MIME_TYPE, "application/octet-stream")) },
+                    summary = stringResource(R.string.restore_summary),
+                )
+            },
+        ),
+    )
 }
 
 @Composable

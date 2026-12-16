@@ -18,6 +18,9 @@ import androidx.compose.material.icons.rounded.ClearAll
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.KeyboardDoubleArrowUp
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.StopCircle
@@ -62,7 +65,13 @@ fun DownloadsScreen() {
     Scaffold(
         topBar = {
             ScreenHeader(title = stringResource(R.string.tab_downloads)) {
+                if (items.any { it.state is DownloadState.Paused }) {
+                    IconButton(onClick = { container.resumeDownloads(items) }) {
+                        Icon(Icons.Rounded.PlayArrow, stringResource(R.string.resume_all))
+                    }
+                }
                 if (items.any { it.state.active }) {
+                    IconButton(onClick = { scheduler.pauseAll(items) }) { Icon(Icons.Rounded.Pause, stringResource(R.string.pause_all)) }
                     IconButton(onClick = scheduler::cancelAll) { Icon(Icons.Rounded.StopCircle, stringResource(R.string.cancel_all)) }
                 }
                 if (items.any { !it.state.active }) {
@@ -88,7 +97,13 @@ fun DownloadsScreen() {
                 DownloadRow(
                     item = item,
                     onCancel = { scheduler.cancel(item.id) },
-                    onRetry = item.request?.let { req -> { container.enqueue(listOf(req)) } },
+                    onRetry = item.request?.let { { container.retryDownload(item) } },
+                    onStartNow =
+                        if (item.state is DownloadState.Queued && item.request != null) {
+                            { container.startDownloadNow(item) }
+                        } else {
+                            null
+                        },
                     modifier = Modifier.animateItem(),
                 )
             }
@@ -102,6 +117,7 @@ private fun DownloadRow(
     item: DownloadItem,
     onCancel: () -> Unit,
     onRetry: (() -> Unit)?,
+    onStartNow: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val state = item.state
@@ -142,6 +158,9 @@ private fun DownloadRow(
                 Text(stateText(state), style = MaterialTheme.typography.labelMedium, color = color)
             }
         }
+        if (onStartNow != null) {
+            IconButton(onClick = onStartNow) { Icon(Icons.Rounded.KeyboardDoubleArrowUp, stringResource(R.string.start_now)) }
+        }
         if (state.active) {
             IconButton(onClick = onCancel) { Icon(Icons.Rounded.Close, stringResource(R.string.cancel)) }
         } else if (state.retryable && onRetry != null) {
@@ -157,6 +176,7 @@ private fun stateIcon(state: DownloadState): ImageVector =
         is DownloadState.Done -> Icons.Rounded.CheckCircle
         is DownloadState.Failed -> Icons.Rounded.ErrorOutline
         DownloadState.Cancelled -> Icons.Rounded.Block
+        DownloadState.Paused -> Icons.Rounded.Pause
     }
 
 @Composable
@@ -174,4 +194,5 @@ private fun stateText(state: DownloadState): String =
         is DownloadState.Done -> pluralStringResource(R.plurals.state_done, state.pages, state.pages)
         is DownloadState.Failed -> errorText(EngineFailure(state.kind, state.message))
         DownloadState.Cancelled -> stringResource(R.string.state_cancelled)
+        DownloadState.Paused -> stringResource(R.string.state_paused)
     }

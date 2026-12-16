@@ -3,6 +3,7 @@ package com.kazetsumi.app.ui.browse
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,9 +17,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -48,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kazetsumi.app.R
 import com.kazetsumi.app.library.MangaRef
+import com.kazetsumi.app.library.RecentManga
 import com.kazetsumi.app.ui.components.CenteredLoading
 import com.kazetsumi.app.ui.components.ChapterDate
 import com.kazetsumi.app.ui.components.ChapterSelectRow
@@ -96,6 +101,7 @@ fun MangaDetailScreen(
     val bookmarked = libraryManga.any { it.key == mangaKey && it.bookmarked }
     LaunchedEffect(mangaKey) {
         if (mangaKey.isNotEmpty()) container.library.clearNewChapters(mangaKey)
+        state.details?.summary?.let { container.recent.add(RecentManga(source, id, it.title, it.coverUrl)) }
     }
     if (pickSite && title != null) {
         OtherSitePicker(
@@ -126,6 +132,18 @@ fun MangaDetailScreen(
                     ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
                 },
                 actions = {
+                    if (state.chapters.isNotEmpty() && !state.loading) {
+                        DownloadNextMenu { count ->
+                            val added = viewModel.downloadNextUnread(count, readUrls) { label(it.volume, it.number, it.title) }
+                            messages.show(
+                                if (added == 0) {
+                                    resources.getString(R.string.download_next_none)
+                                } else {
+                                    resources.getQuantityString(R.plurals.queued_toast, added, added)
+                                },
+                            )
+                        }
+                    }
                     if (state.details != null) {
                         IconButton(
                             onClick = {
@@ -233,6 +251,39 @@ fun MangaDetailScreen(
                     read = chapter.url in readUrls,
                     onRead = { onReadChapter(chapter.url, chapterTitle, mangaKey) },
                     onToggle = { viewModel.toggle(chapter.url) },
+                )
+            }
+        }
+    }
+}
+
+/** How many chapters each Download next choice queues; [Int.MAX_VALUE] means every unread chapter. */
+private val NEXT_UNREAD_CHOICES = listOf(NEXT_UNREAD_FEW, NEXT_UNREAD_MANY, Int.MAX_VALUE)
+private const val NEXT_UNREAD_FEW = 5
+private const val NEXT_UNREAD_MANY = 10
+
+/** Toolbar menu that queues the next unread chapters. */
+@Composable
+private fun DownloadNextMenu(onPick: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.Rounded.DownloadForOffline, stringResource(R.string.download_next)) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            NEXT_UNREAD_CHOICES.forEach { count ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            if (count == Int.MAX_VALUE) {
+                                stringResource(R.string.download_next_all)
+                            } else {
+                                pluralStringResource(R.plurals.download_next_count, count, count)
+                            },
+                        )
+                    },
+                    onClick = {
+                        open = false
+                        onPick(count)
+                    },
                 )
             }
         }
