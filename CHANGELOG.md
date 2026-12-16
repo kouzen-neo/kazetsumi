@@ -4,7 +4,7 @@ All notable changes to Kazetsumi are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [v0.4.0] - 2026-12-16
 
 ### Added
 
@@ -20,6 +20,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Automatic downloads of new chapters.** An optional setting queues chapters found by the
   update check for bookmarked manga.
 - **In library badge.** Browse marks manga that are already bookmarked or downloaded.
+- **Chapter list options.** Library detail can list chapters oldest first, hide read chapters,
+  and swipe a chapter right to toggle read or left to delete (with Undo).
+- **List layout and custom categories.** Show the Library as a cover grid or a list, add your own
+  categories next to Reading, To translate, and Completed, and filter by any category in use.
+- **Reader display options.** An optional page, clock, and battery line, a black, gray, or white
+  background, and trimming of plain page borders. Long-press a page to share it, save it to
+  Pictures/Kazetsumi, or use it as the Library cover.
+- **Download queue controls.** Pause all and Resume all, Start now for a queued chapter, and Retry
+  that replaces the failed entry instead of adding a second one.
+- **Storage.** Optionally delete a downloaded chapter after reading it to the end, see the space
+  each manga uses, and a Statistics block in More.
+- **Browse search.** Recent searches, a Recently viewed row, and Search all sources.
+- **Launcher shortcuts.** Long-press the app icon for Library, Downloads, and Add link.
 
 ## [v0.3.0] - 2026-12-13
 

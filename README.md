@@ -53,6 +53,11 @@ the background, and read them offline.
   optional automatic downloads of new chapters, volume-key page turns, a reading mode remembered
   per manga, and an In library badge in Browse.
 - **Backup and restore**: the Library, read progress, and settings in one JSON file.
+- **Library and reader extras**: list layout, custom categories, chapter order and hide read,
+  swipe actions, page/clock/battery line, reader background and border trimming, long-press a page
+  to share, save, or set as cover, delete after reading, storage use, and statistics.
+- **Downloads and Browse extras**: Pause/Resume all and Start now, recent searches, Recently
+  viewed, Search all sources, and launcher shortcuts.
 - **Translate**: hands a chapter to a translator app, with its title, chapter and cover.
 - **Blocked sites**: DNS-over-HTTPS for downloads, and as a fallback for pages that fail to load.
 - **Engine updates**: More, Update engine installs the newest gallery-dl from PyPI, checks its

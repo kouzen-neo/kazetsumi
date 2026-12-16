@@ -89,6 +89,9 @@ passed to gallery-dl for logins and Cloudflare.
   native-source titles and can also be triggered by pull-to-refresh in Library. With the
   automatic download setting on, the chapters a check finds new are queued oldest first through
   the normal download queue.
+- Pause all cancels the WorkManager chains and remembers the ids as paused; Resume all, Retry, and
+  Start now queue a new copy and hide the old entry (ids kept in the `downloads` preferences until
+  Clear finished). Start now runs in its own `downloads-now` chain.
 - Notifications show progress, then Open or the failure reason with Retry.
 
 ## Library data and backups
@@ -99,6 +102,9 @@ passed to gallery-dl for logins and Cloudflare.
   history, and settings (`Settings.exportValues`). Restore merges: current entries win, read
   history is joined, and backed-up chapters are kept only when their files exist on the device.
   Cookies and engine files are not part of a backup.
+- Custom categories, search history, and layout choices are settings; the Recently viewed list is
+  a separate `RecentStore` (SharedPreferences, not backed up). A cover picked from a reader page is
+  a file in `files/covers/` and is kept when later downloads bring the source's cover.
 - `ReadingProgress` picks the Continue reading chapter and the next unread chapters to download;
   `ReaderModes` picks the reading mode (per manga, then by chapter language, then the global
   setting).
