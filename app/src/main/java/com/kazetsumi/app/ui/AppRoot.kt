@@ -44,6 +44,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.kazetsumi.app.R
+import com.kazetsumi.app.Shortcuts
 import com.kazetsumi.app.ui.browse.BrowseScreen
 import com.kazetsumi.app.ui.browse.MangaDetailScreen
 import com.kazetsumi.app.ui.browser.BrowserScreen
@@ -70,6 +71,8 @@ import kotlinx.coroutines.flow.StateFlow
 fun AppRoot(
     sharedUrl: StateFlow<String?>,
     onSharedUrlHandled: () -> Unit,
+    shortcut: StateFlow<String?>,
+    onShortcutHandled: () -> Unit,
 ) {
     val nav = rememberNavController()
     val hazeState = rememberHazeState()
@@ -83,6 +86,18 @@ fun AppRoot(
     var showAddLink by remember { mutableStateOf(false) }
     val snackbars = remember { SnackbarHostState() }
     val messages = remember(snackbars) { AppMessages(snackbars, container.appScope) }
+
+    val pendingShortcut by shortcut.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingShortcut) {
+        when (pendingShortcut) {
+            Shortcuts.LIBRARY -> nav.navigateToTab(Routes.LIBRARY)
+            Shortcuts.DOWNLOADS -> nav.navigateToTab(Routes.DOWNLOADS)
+            Shortcuts.ADD_LINK -> showAddLink = true
+            null -> return@LaunchedEffect
+            else -> Unit
+        }
+        onShortcutHandled()
+    }
 
     val pending by sharedUrl.collectAsStateWithLifecycle()
     LaunchedEffect(pending) {

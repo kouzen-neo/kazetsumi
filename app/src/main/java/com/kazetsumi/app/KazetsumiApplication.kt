@@ -18,6 +18,7 @@ class KazetsumiApplication :
         super.onCreate()
         container = AppContainer(this)
         container.notifier.createChannels()
+        Shortcuts.publish(this)
         container.appScope.launch(Dispatchers.IO) { MediaIndex.indexExistingOnce(this@KazetsumiApplication) }
     }
 

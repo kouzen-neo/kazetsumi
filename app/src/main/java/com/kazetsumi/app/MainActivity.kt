@@ -19,6 +19,9 @@ class MainActivity : ComponentActivity() {
     /** A link shared from another app, waiting to be opened as a chapter list. */
     private val sharedUrl = MutableStateFlow<String?>(null)
 
+    /** A launcher shortcut target ([Shortcuts]) waiting to be opened. */
+    private val shortcut = MutableStateFlow<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -33,7 +36,12 @@ class MainActivity : ComponentActivity() {
                 palette = enumOrDefault(palette, Palette.MONOCHROME),
                 pureBlack = pureBlack,
             ) {
-                AppRoot(sharedUrl, onSharedUrlHandled = { sharedUrl.value = null })
+                AppRoot(
+                    sharedUrl,
+                    onSharedUrlHandled = { sharedUrl.value = null },
+                    shortcut = shortcut,
+                    onShortcutHandled = { shortcut.value = null },
+                )
             }
         }
     }
@@ -54,6 +62,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleShare(intent: Intent?) {
+        intent?.getStringExtra(Shortcuts.EXTRA_TARGET)?.let { shortcut.value = it }
         if (intent?.action != Intent.ACTION_SEND) return
         val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
         sharedUrl.value = URL_PATTERN.find(text)?.value
