@@ -347,4 +347,12 @@
     <string name="resume_all">Resume all</string>
     <string name="start_now">Start now</string>
     <string name="state_paused">Paused</string>
+    <string name="delete_after_reading_title">Delete chapters after reading</string>
+    <string name="delete_after_reading_summary">Remove a downloaded chapter once it is read to the end and the reader closes</string>
+    <string name="section_statistics">Statistics</string>
+    <string name="stats_manga">Manga in Library</string>
+    <string name="stats_downloaded">Chapters downloaded</string>
+    <string name="stats_pages">Pages downloaded</string>
+    <string name="stats_read">Chapters read</string>
+    <string name="stats_storage">Storage used</string>
 </resources>

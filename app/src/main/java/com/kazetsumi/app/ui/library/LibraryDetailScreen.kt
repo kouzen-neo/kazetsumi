@@ -1,6 +1,7 @@
 package com.kazetsumi.app.ui.library
 
 import android.content.Intent
+import android.text.format.Formatter
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -66,6 +67,7 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -91,6 +93,7 @@ import com.kazetsumi.app.library.LibraryStore
 import com.kazetsumi.app.library.MangaRef
 import com.kazetsumi.app.library.PdfQuality
 import com.kazetsumi.app.library.ReadingProgress
+import com.kazetsumi.app.library.StorageUsage
 import com.kazetsumi.app.settings.Settings
 import com.kazetsumi.app.share.ShareActions
 import com.kazetsumi.app.ui.components.ChapterDate
@@ -100,7 +103,9 @@ import com.kazetsumi.app.ui.components.appContainer
 import com.kazetsumi.app.ui.components.screenContentPadding
 import com.kazetsumi.app.ui.theme.Corners
 import com.kazetsumi.app.ui.theme.Dimens
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.IOException
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -449,9 +454,13 @@ private fun Header(
                     maxLines = TITLE_MAX_LINES,
                     overflow = TextOverflow.Ellipsis,
                 )
+                val size by produceState(0L, manga.chapters) {
+                    value = withContext(Dispatchers.IO) { StorageUsage.bytes(manga.chapters) }
+                }
                 Text(
                     listOf(
                         siteName(manga.site),
+                        if (size > 0) Formatter.formatShortFileSize(context, size) else "",
                         if (manga.chapters.isEmpty() && manga.bookmarked) {
                             stringResource(R.string.bookmarked_label)
                         } else {

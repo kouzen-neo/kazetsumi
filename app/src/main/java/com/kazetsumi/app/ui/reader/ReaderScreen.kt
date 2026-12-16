@@ -336,6 +336,21 @@ fun ReaderScreen(
     val previousChapter = siblings.first
     val nextChapter = siblings.second
 
+    // With the setting on, a finished downloaded chapter is deleted once the reader leaves it.
+    DisposableEffect(effectiveChapterUrl, mangaKey) {
+        onDispose {
+            val library = container.library
+            if (!container.settings.deleteAfterReading.value || effectiveChapterUrl !in library.readUrls.value) return@onDispose
+            if (library.findChapter(effectiveChapterUrl) == null) return@onDispose
+            container.appScope.launch {
+                val owner = library.manga.value.firstOrNull { m -> m.chapters.any { it.url == effectiveChapterUrl } }
+                val key = mangaKey.ifEmpty { owner?.key }
+                val before = key?.let { library.removeChapter(it, effectiveChapterUrl) } ?: return@launch
+                library.purgeChapters(before.chapters.filter { it.url == effectiveChapterUrl })
+            }
+        }
+    }
+
     // Show the controls at the last page so the next chapter is one tap away.
     LaunchedEffect(reachedEnd, nextChapter) {
         if (reachedEnd && nextChapter != null && onOpenChapter != null) chrome = true

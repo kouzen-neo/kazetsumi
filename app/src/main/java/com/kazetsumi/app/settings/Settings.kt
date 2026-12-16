@@ -132,6 +132,9 @@ class Settings(
     /** Queue chapters found by the new-chapter check for download right away. */
     val autoDownload = BooleanSetting(prefs, "auto_download", default = false)
 
+    /** Delete a downloaded chapter once it has been read to the end and the reader closes. */
+    val deleteAfterReading = BooleanSetting(prefs, "delete_after_reading", default = false)
+
     /** Library detail lists chapters oldest first instead of newest first. */
     val oldestFirst = BooleanSetting(prefs, "chapters_oldest_first", default = false)
 
@@ -154,6 +157,7 @@ class Settings(
             oldestFirst,
             hideRead,
             readerInfo,
+            deleteAfterReading,
             trimBorders,
         )
     private val strings =
