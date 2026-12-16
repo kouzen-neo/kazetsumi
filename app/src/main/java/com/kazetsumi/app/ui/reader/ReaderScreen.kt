@@ -569,6 +569,7 @@ fun ReaderScreen(
         val messages = LocalAppMessages.current
         val resources = LocalResources.current
         val pageName = "${title.ifEmpty { "page" }} ${index + 1}"
+
         // Each action loads the page as a bitmap first, from whichever source the reader shows.
         fun withPage(action: suspend (Bitmap) -> Unit) {
             pageMenu = -1

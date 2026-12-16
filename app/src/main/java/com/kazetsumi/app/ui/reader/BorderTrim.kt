@@ -40,7 +40,9 @@ object BorderTrim {
         if (width < 2 || height < 2) return null
         val reference = pixel(0, 0)
         if (!isPlain(reference)) return null
+
         fun rowPlain(y: Int) = (0 until width step SAMPLE_STEP).all { close(pixel(it, y), reference) }
+
         fun colPlain(x: Int) = (0 until height step SAMPLE_STEP).all { close(pixel(x, it), reference) }
         val maxX = (width * MAX_SHARE).toInt()
         val maxY = (height * MAX_SHARE).toInt()
