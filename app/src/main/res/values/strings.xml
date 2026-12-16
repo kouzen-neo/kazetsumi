@@ -343,4 +343,8 @@
     <string name="reader_background_black">Black</string>
     <string name="reader_background_gray">Gray</string>
     <string name="reader_background_white">White</string>
+    <string name="pause_all">Pause all</string>
+    <string name="resume_all">Resume all</string>
+    <string name="start_now">Start now</string>
+    <string name="state_paused">Paused</string>
 </resources>
