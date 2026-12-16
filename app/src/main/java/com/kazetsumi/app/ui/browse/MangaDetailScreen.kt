@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kazetsumi.app.R
 import com.kazetsumi.app.library.MangaRef
+import com.kazetsumi.app.library.RecentManga
 import com.kazetsumi.app.ui.components.CenteredLoading
 import com.kazetsumi.app.ui.components.ChapterDate
 import com.kazetsumi.app.ui.components.ChapterSelectRow
@@ -100,6 +101,7 @@ fun MangaDetailScreen(
     val bookmarked = libraryManga.any { it.key == mangaKey && it.bookmarked }
     LaunchedEffect(mangaKey) {
         if (mangaKey.isNotEmpty()) container.library.clearNewChapters(mangaKey)
+        state.details?.summary?.let { container.recent.add(RecentManga(source, id, it.title, it.coverUrl)) }
     }
     if (pickSite && title != null) {
         OtherSitePicker(

@@ -355,4 +355,8 @@
     <string name="stats_pages">Pages downloaded</string>
     <string name="stats_read">Chapters read</string>
     <string name="stats_storage">Storage used</string>
+    <string name="search_all_sources">Search all sources</string>
+    <string name="search_history">Recent searches</string>
+    <string name="clear">Clear</string>
+    <string name="recently_viewed">Recently viewed</string>
 </resources>

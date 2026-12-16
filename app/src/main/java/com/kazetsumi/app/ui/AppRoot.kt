@@ -46,6 +46,7 @@ import androidx.navigation.navArgument
 import com.kazetsumi.app.R
 import com.kazetsumi.app.Shortcuts
 import com.kazetsumi.app.ui.browse.BrowseScreen
+import com.kazetsumi.app.ui.browse.GlobalSearchScreen
 import com.kazetsumi.app.ui.browse.MangaDetailScreen
 import com.kazetsumi.app.ui.browser.BrowserScreen
 import com.kazetsumi.app.ui.chapters.ChaptersScreen
@@ -220,6 +221,14 @@ private fun AppNavHost(nav: NavHostController) {
             BrowseScreen(
                 onOpenManga = { source, id -> nav.navigate(Routes.manga(source, id)) },
                 onOpenBrowser = { nav.navigate(Routes.browser()) },
+                onSearchAll = { nav.navigate(Routes.searchAll(it)) },
+            )
+        }
+        composable(Routes.SEARCH_ALL, arguments = listOf(stringArg(Routes.ARG_QUERY))) { entry ->
+            GlobalSearchScreen(
+                initialQuery = entry.arguments?.getString(Routes.ARG_QUERY).orEmpty(),
+                onBack = back,
+                onOpenManga = { source, id -> nav.navigate(Routes.manga(source, id)) },
             )
         }
         composable(Routes.DOWNLOADS) { DownloadsScreen() }

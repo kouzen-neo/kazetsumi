@@ -76,6 +76,16 @@ class Settings(
     /** Library layout: "GRID" of covers or "LIST" rows. */
     val libraryLayout = StringSetting(prefs, "library_layout", default = LAYOUT_GRID, allowed = setOf(LAYOUT_GRID, LAYOUT_LIST))
 
+    /** Recent Browse searches, newest first, one per line. */
+    val searchHistory = StringSetting(prefs, "search_history", default = "")
+
+    fun rememberSearch(query: String) {
+        val clean = query.trim()
+        if (clean.isEmpty()) return
+        val next = (listOf(clean) + splitLines(searchHistory.value).filterNot { it == clean }).take(SEARCH_HISTORY_LIMIT)
+        searchHistory.set(next.joinToString("\n"))
+    }
+
     /** User-made Library categories, one per line, in the order they were added. */
     val customCategories = StringSetting(prefs, "custom_categories", default = "")
 
@@ -170,6 +180,7 @@ class Settings(
             libraryLayout,
             readerBackground,
             customCategories,
+            searchHistory,
             themeMode,
             palette,
             browseSource,
@@ -205,6 +216,7 @@ class Settings(
         const val BACKGROUND_BLACK = "BLACK"
         const val BACKGROUND_GRAY = "GRAY"
         const val BACKGROUND_WHITE = "WHITE"
+        const val SEARCH_HISTORY_LIMIT = 8
         const val LAYOUT_GRID = "GRID"
         const val LAYOUT_LIST = "LIST"
         const val SORT_RECENT = "RECENT"

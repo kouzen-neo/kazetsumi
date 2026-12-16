@@ -17,6 +17,7 @@ import com.kazetsumi.app.engine.EngineRunner
 import com.kazetsumi.app.engine.EngineUpdater
 import com.kazetsumi.app.library.LibraryStore
 import com.kazetsumi.app.library.LibraryUpdates
+import com.kazetsumi.app.library.RecentStore
 import com.kazetsumi.app.net.Http
 import com.kazetsumi.app.settings.Settings
 import com.kazetsumi.app.sites.SiteCatalog
@@ -45,6 +46,7 @@ class AppContainer(
     val notifier = DownloadNotifier(context)
     val scheduler = DownloadScheduler(context)
     val library = LibraryStore(context)
+    val recent = RecentStore(context)
 
     /** Native Browse sources come from the downloaded source pack (built in for debug builds). */
     val packs = SourcePacks(context) { httpClient }.apply { loadAtStart() }
