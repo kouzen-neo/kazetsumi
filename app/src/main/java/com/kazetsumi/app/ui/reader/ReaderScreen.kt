@@ -4,12 +4,17 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.os.BatteryManager
+import android.text.format.DateFormat
+import android.util.Log
 import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -29,16 +34,21 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.NavigateBefore
 import androidx.compose.material.icons.automirrored.rounded.NavigateNext
 import androidx.compose.material.icons.rounded.Brightness6
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.SaveAlt
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
@@ -55,11 +65,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -67,12 +79,15 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import coil.request.SuccessResult
 import com.kazetsumi.app.R
 import com.kazetsumi.app.engine.EngineFailure
 import com.kazetsumi.app.engine.RemotePage
@@ -81,17 +96,21 @@ import com.kazetsumi.app.library.ChapterFiles
 import com.kazetsumi.app.library.LibraryChapter
 import com.kazetsumi.app.library.PdfPages
 import com.kazetsumi.app.settings.Settings
+import com.kazetsumi.app.share.PageActions
 import com.kazetsumi.app.ui.components.CenteredLoading
 import com.kazetsumi.app.ui.components.ErrorBlock
+import com.kazetsumi.app.ui.components.LocalAppMessages
 import com.kazetsumi.app.ui.components.SegmentedChoice
 import com.kazetsumi.app.ui.components.appContainer
 import com.kazetsumi.app.ui.errorText
 import com.kazetsumi.app.ui.theme.Dimens
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.util.Date
 
 private const val PLACEHOLDER_ASPECT = 2f / 3f
 private const val MIN_ZOOM = 1f
@@ -100,6 +119,12 @@ private const val DOUBLE_TAP_ZOOM = 2f
 private const val PRELOAD_AHEAD = 2
 private const val MIN_BRIGHTNESS = 0.05f
 private const val BAR_ALPHA = 0.9f
+
+/** How often the info line refreshes the clock and battery. */
+private const val INFO_REFRESH_MS = 30_000L
+private const val INFO_ALPHA = 0.5f
+private const val FULL_BATTERY = 100
+private const val TAG = "Reader"
 
 /** Share of the screen height one volume key press scrolls in webtoon mode. */
 private const val VOLUME_SCROLL_FRACTION = 0.8f
@@ -128,6 +153,14 @@ fun ReaderScreen(
     val keepScreenOn by container.settings.keepScreenOn.flow
         .collectAsStateWithLifecycle()
     val libraryManga by container.library.manga.collectAsStateWithLifecycle()
+    val showInfo by container.settings.readerInfo.flow
+        .collectAsStateWithLifecycle()
+    val background by container.settings.readerBackground.flow
+        .collectAsStateWithLifecycle()
+    val trim by container.settings.trimBorders.flow
+        .collectAsStateWithLifecycle()
+    // Page whose long-press menu is open, or -1.
+    var pageMenu by remember { mutableIntStateOf(-1) }
 
     var chrome by remember { mutableStateOf(true) }
     var showSettings by remember { mutableStateOf(false) }
@@ -329,6 +362,7 @@ fun ReaderScreen(
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { chrome = !chrome },
+                    onLongPress = { pageMenu = currentPage },
                     onDoubleTap = {
                         if (zoomScale > MIN_ZOOM) {
                             zoomScale = MIN_ZOOM
@@ -351,7 +385,7 @@ fun ReaderScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(backgroundColor(background))
             .then(gestureModifier),
     ) {
         Box(
@@ -387,6 +421,7 @@ fun ReaderScreen(
                                 filePages = filePages,
                                 remotePages = remotePages,
                                 imageLoader = onlineImageLoader,
+                                trim = trim,
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier.fillMaxSize(),
                             )
@@ -395,27 +430,30 @@ fun ReaderScreen(
                 pdfPath.isNotEmpty() ->
                     LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                         items(pdfPageCount, key = { it }) { index ->
-                            PdfPageImage(pdfPath, index, ContentScale.FillWidth, Modifier.fillMaxWidth())
+                            PdfPageImage(pdfPath, index, trim, ContentScale.FillWidth, Modifier.fillMaxWidth())
                         }
                     }
                 onlineUrl.isNotEmpty() ->
                     LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                         items(remotePages, key = { "${it.page}-${it.url}" }) { page ->
-                            RemotePageImage(page, onlineImageLoader, ContentScale.FillWidth, Modifier.fillMaxWidth())
+                            RemotePageImage(page, onlineImageLoader, trim, ContentScale.FillWidth, Modifier.fillMaxWidth())
                         }
                     }
                 else ->
                     LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                         items(filePages, key = { it.path }) { page ->
-                            AsyncImage(
-                                model = page,
-                                contentDescription = null,
-                                contentScale = ContentScale.FillWidth,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
+                            FilePageImage(page, trim, ContentScale.FillWidth, Modifier.fillMaxWidth())
                         }
                     }
             }
+        }
+
+        if (showInfo && !chrome && totalPages > 0) {
+            ReaderInfo(
+                page = (currentPage + 1).coerceAtMost(totalPages),
+                total = totalPages,
+                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(Dimens.SpaceS),
+            )
         }
 
         AnimatedVisibility(chrome, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
@@ -511,6 +549,46 @@ fun ReaderScreen(
         }
     }
 
+    if (pageMenu >= 0) {
+        val index = pageMenu
+        val messages = LocalAppMessages.current
+        val resources = LocalResources.current
+        val pageName = "${title.ifEmpty { "page" }} ${index + 1}"
+        // Each action loads the page as a bitmap first, from whichever source the reader shows.
+        fun withPage(action: suspend (Bitmap) -> Unit) {
+            pageMenu = -1
+            container.appScope.launch {
+                try {
+                    val bitmap =
+                        loadPageBitmap(context, index, pdfPath, filePages, remotePages, onlineImageLoader)
+                            ?: throw IOException("The page is not loaded yet")
+                    action(bitmap)
+                } catch (e: IOException) {
+                    Log.w(TAG, "Page action failed", e)
+                    messages.show(resources.getString(R.string.page_action_failed, e.message.orEmpty()))
+                }
+            }
+        }
+        PageMenuSheet(
+            canSetCover = libraryEntry != null,
+            onShare = { withPage { PageActions.share(context, it, pageName) } },
+            onSave = {
+                withPage {
+                    PageActions.saveToPictures(context, it, pageName)
+                    messages.show(resources.getString(R.string.page_saved))
+                }
+            },
+            onSetCover = {
+                val key = libraryEntry?.key.orEmpty()
+                withPage {
+                    container.library.setCover(key, PageActions.saveCover(context, it, key))
+                    messages.show(resources.getString(R.string.page_cover_set))
+                }
+            },
+            onDismiss = { pageMenu = -1 },
+        )
+    }
+
     if (showSettings) {
         ReaderSettingsSheet(
             mode = readerMode,
@@ -526,6 +604,12 @@ fun ReaderScreen(
             },
             volumeKeys = volumeKeys,
             onVolumeKeysChange = container.settings.volumeKeys::set,
+            showInfo = showInfo,
+            onShowInfoChange = container.settings.readerInfo::set,
+            background = background,
+            onBackgroundChange = container.settings.readerBackground::set,
+            trim = trim,
+            onTrimChange = container.settings.trimBorders::set,
             keepScreenOn = keepScreenOn,
             onKeepScreenOnChange = container.settings.keepScreenOn::set,
             brightness = brightnessOverride,
@@ -542,36 +626,56 @@ private fun ReaderPageItem(
     filePages: List<File>,
     remotePages: List<RemotePage>,
     imageLoader: ImageLoader,
+    trim: Boolean,
     contentScale: ContentScale,
     modifier: Modifier = Modifier,
 ) {
     when {
-        pdfPath.isNotEmpty() -> PdfPageImage(pdfPath, index, contentScale, modifier)
+        pdfPath.isNotEmpty() -> PdfPageImage(pdfPath, index, trim, contentScale, modifier)
         remotePages.isNotEmpty() ->
             remotePages.getOrNull(index)?.let { page ->
-                RemotePageImage(page, imageLoader, contentScale, modifier)
+                RemotePageImage(page, imageLoader, trim, contentScale, modifier)
             }
         else ->
-            filePages.getOrNull(index)?.let { file ->
-                AsyncImage(model = file, contentDescription = null, contentScale = contentScale, modifier = modifier)
-            }
+            filePages.getOrNull(index)?.let { file -> FilePageImage(file, trim, contentScale, modifier) }
     }
+}
+
+@Composable
+private fun FilePageImage(
+    file: File,
+    trim: Boolean,
+    contentScale: ContentScale,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val request =
+        remember(file, trim) {
+            ImageRequest
+                .Builder(context)
+                .data(file)
+                .apply { if (trim) transformations(TrimBordersTransformation()) }
+                .build()
+        }
+    AsyncImage(model = request, contentDescription = null, contentScale = contentScale, modifier = modifier)
 }
 
 @Composable
 private fun RemotePageImage(
     page: RemotePage,
     imageLoader: ImageLoader,
+    trim: Boolean,
     contentScale: ContentScale,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val request =
-        remember(page) {
+        remember(page, trim) {
             ImageRequest
                 .Builder(context)
                 .data(page.url)
                 .apply { page.headers.forEach { (k, v) -> addHeader(k, v) } }
+                .apply { if (trim) transformations(TrimBordersTransformation()) }
                 .crossfade(true)
                 .build()
         }
@@ -582,14 +686,16 @@ private fun RemotePageImage(
 private fun PdfPageImage(
     pdfPath: String,
     index: Int,
+    trim: Boolean,
     contentScale: ContentScale,
     modifier: Modifier = Modifier,
 ) {
-    var bitmap by remember(pdfPath, index) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(pdfPath, index) {
-        bitmap = PdfPages.renderPage(pdfPath, index)
+    var bitmap by remember(pdfPath, index, trim) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(pdfPath, index, trim) {
+        val page = PdfPages.renderPage(pdfPath, index)
+        bitmap = if (trim && page != null) withContext(Dispatchers.Default) { BorderTrim.trim(page) } else page
     }
-    DisposableEffect(pdfPath, index) {
+    DisposableEffect(pdfPath, index, trim) {
         onDispose {
             bitmap?.recycle()
             bitmap = null
@@ -611,6 +717,12 @@ private fun ReaderSettingsSheet(
     onModeChange: (String) -> Unit,
     volumeKeys: Boolean,
     onVolumeKeysChange: (Boolean) -> Unit,
+    showInfo: Boolean,
+    onShowInfoChange: (Boolean) -> Unit,
+    background: String,
+    onBackgroundChange: (String) -> Unit,
+    trim: Boolean,
+    onTrimChange: (Boolean) -> Unit,
     keepScreenOn: Boolean,
     onKeepScreenOnChange: (Boolean) -> Unit,
     brightness: Float,
@@ -648,6 +760,20 @@ private fun ReaderSettingsSheet(
                 Text(stringResource(R.string.reader_volume_keys), style = MaterialTheme.typography.bodyLarge)
                 Switch(checked = volumeKeys, onCheckedChange = onVolumeKeysChange)
             }
+            SheetSwitch(stringResource(R.string.reader_info), showInfo, onShowInfoChange)
+            SheetSwitch(stringResource(R.string.reader_trim_borders), trim, onTrimChange)
+            Column(verticalArrangement = Arrangement.spacedBy(Dimens.SpaceS)) {
+                Text(stringResource(R.string.reader_background), style = MaterialTheme.typography.titleSmall)
+                SegmentedChoice(
+                    listOf(
+                        Settings.BACKGROUND_BLACK to stringResource(R.string.reader_background_black),
+                        Settings.BACKGROUND_GRAY to stringResource(R.string.reader_background_gray),
+                        Settings.BACKGROUND_WHITE to stringResource(R.string.reader_background_white),
+                    ),
+                    background,
+                    onBackgroundChange,
+                )
+            }
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -674,6 +800,123 @@ private fun ReaderSettingsSheet(
                     value = if (brightness >= 0f) brightness else 0.5f,
                     onValueChange = { onBrightnessChange(it.coerceIn(MIN_BRIGHTNESS, 1f)) },
                     valueRange = MIN_BRIGHTNESS..1f,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetSwitch(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+private fun backgroundColor(setting: String): Color =
+    when (setting) {
+        Settings.BACKGROUND_WHITE -> Color.White
+        Settings.BACKGROUND_GRAY -> Color.DarkGray
+        else -> Color.Black
+    }
+
+/** Page, clock, and battery in one small line. */
+@Composable
+private fun ReaderInfo(
+    page: Int,
+    total: Int,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val status by produceState(initialValue = clockAndBattery(context), context) {
+        while (true) {
+            delay(INFO_REFRESH_MS)
+            value = clockAndBattery(context)
+        }
+    }
+    Text(
+        "$page / $total · $status",
+        style = MaterialTheme.typography.labelSmall,
+        color = Color.White,
+        modifier =
+            modifier
+                .clip(RoundedCornerShape(Dimens.CoverBadgeCorner))
+                .background(Color.Black.copy(alpha = INFO_ALPHA))
+                .padding(horizontal = Dimens.SpaceS, vertical = Dimens.SpaceXs),
+    )
+}
+
+private fun clockAndBattery(context: Context): String {
+    val time = DateFormat.getTimeFormat(context).format(Date())
+    val battery = context.getSystemService(BatteryManager::class.java)?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
+    return if (battery in 0..FULL_BATTERY) "$time · $battery%" else time
+}
+
+/** Loads page [index] as a software bitmap from the PDF, the files, or online. */
+private suspend fun loadPageBitmap(
+    context: Context,
+    index: Int,
+    pdfPath: String,
+    filePages: List<File>,
+    remotePages: List<RemotePage>,
+    imageLoader: ImageLoader,
+): Bitmap? =
+    when {
+        pdfPath.isNotEmpty() -> PdfPages.renderPage(pdfPath, index)
+        remotePages.isNotEmpty() -> {
+            val page = remotePages.getOrNull(index)
+            if (page == null) {
+                null
+            } else {
+                val request =
+                    ImageRequest
+                        .Builder(context)
+                        .data(page.url)
+                        .apply { page.headers.forEach { (k, v) -> addHeader(k, v) } }
+                        .allowHardware(false)
+                        .build()
+                (imageLoader.execute(request) as? SuccessResult)?.drawable?.toBitmap()
+            }
+        }
+        else -> filePages.getOrNull(index)?.let { withContext(Dispatchers.IO) { BitmapFactory.decodeFile(it.path) } }
+    }
+
+/** Long-press actions for one page. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PageMenuSheet(
+    canSetCover: Boolean,
+    onShare: () -> Unit,
+    onSave: () -> Unit,
+    onSetCover: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(bottom = Dimens.SpaceXl)) {
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.page_share)) },
+                leadingContent = { Icon(Icons.Rounded.Share, null) },
+                modifier = Modifier.clickable(onClick = onShare),
+            )
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.page_save)) },
+                leadingContent = { Icon(Icons.Rounded.SaveAlt, null) },
+                modifier = Modifier.clickable(onClick = onSave),
+            )
+            if (canSetCover) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.page_set_cover)) },
+                    leadingContent = { Icon(Icons.Rounded.Image, null) },
+                    modifier = Modifier.clickable(onClick = onSetCover),
                 )
             }
         }

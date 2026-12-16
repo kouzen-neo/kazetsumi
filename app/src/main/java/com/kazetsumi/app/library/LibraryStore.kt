@@ -122,7 +122,7 @@ class LibraryStore(
                 title = ref.title.ifEmpty { existing?.title.orEmpty() },
                 site = ref.site,
                 url = ref.url,
-                coverUrl = ref.coverUrl ?: existing?.coverUrl,
+                coverUrl = keptCover(existing?.coverUrl) ?: ref.coverUrl ?: existing?.coverUrl,
                 chapters = chapters,
                 updatedAt = chapter.downloadedAt,
                 bookmarked = existing?.bookmarked ?: false,
@@ -170,7 +170,7 @@ class LibraryStore(
                         val updated =
                             existing.copy(
                                 title = ref.title.ifEmpty { existing.title },
-                                coverUrl = ref.coverUrl ?: existing.coverUrl,
+                                coverUrl = keptCover(existing.coverUrl) ?: ref.coverUrl ?: existing.coverUrl,
                                 sourceId = sourceId.ifEmpty { existing.sourceId },
                                 bookmarked = nowBookmarked,
                                 updatedAt = if (nowBookmarked) now else existing.updatedAt,
@@ -189,6 +189,14 @@ class LibraryStore(
         category: String,
     ) = update { list, read ->
         list.map { if (it.key == key) it.copy(category = category) else it } to read
+    }
+
+    /** Replaces the cover shown for a Library entry. */
+    suspend fun setCover(
+        key: String,
+        coverUrl: String,
+    ) = update { list, read ->
+        list.map { if (it.key == key) it.copy(coverUrl = coverUrl) else it } to read
     }
 
     /** Takes [category] off every manga that has it (used when a custom category is removed). */
@@ -466,7 +474,11 @@ class LibraryStore(
         if (!temp.renameTo(file)) throw IOException("Could not save the library")
     }
 
+    /** A cover the user picked from a page (a local file) is kept over the source's cover. */
+    private fun keptCover(current: String?): String? = current?.takeIf { it.startsWith(FILE_COVER_PREFIX) }
+
     companion object {
+        private const val FILE_COVER_PREFIX = "file:"
         const val FORMAT_VERSION = 1
         const val CATEGORY_NONE = ""
         const val CATEGORY_READING = "READING"

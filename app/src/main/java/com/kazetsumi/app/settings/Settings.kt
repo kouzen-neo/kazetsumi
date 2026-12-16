@@ -55,6 +55,21 @@ class Settings(
             allowed = setOf(READER_WEBTOON, READER_PAGED_RTL, READER_PAGED_LTR),
         )
 
+    /** Small page, clock, and battery line while the reader controls are hidden. */
+    val readerInfo = BooleanSetting(prefs, "reader_info", default = false)
+
+    /** Reader background: "BLACK", "GRAY", or "WHITE". */
+    val readerBackground =
+        StringSetting(
+            prefs,
+            "reader_background",
+            default = BACKGROUND_BLACK,
+            allowed = setOf(BACKGROUND_BLACK, BACKGROUND_GRAY, BACKGROUND_WHITE),
+        )
+
+    /** Trim plain white or black borders around pages. */
+    val trimBorders = BooleanSetting(prefs, "trim_borders", default = false)
+
     /** Keep the screen awake while reading. */
     val keepScreenOn = BooleanSetting(prefs, "keep_screen_on", default = true)
 
@@ -138,6 +153,8 @@ class Settings(
             autoDownload,
             oldestFirst,
             hideRead,
+            readerInfo,
+            trimBorders,
         )
     private val strings =
         listOf(
@@ -147,6 +164,7 @@ class Settings(
             readerMode,
             librarySort,
             libraryLayout,
+            readerBackground,
             customCategories,
             themeMode,
             palette,
@@ -180,6 +198,9 @@ class Settings(
         const val READER_WEBTOON = "WEBTOON"
         const val READER_PAGED_RTL = "PAGED_RTL"
         const val READER_PAGED_LTR = "PAGED_LTR"
+        const val BACKGROUND_BLACK = "BLACK"
+        const val BACKGROUND_GRAY = "GRAY"
+        const val BACKGROUND_WHITE = "WHITE"
         const val LAYOUT_GRID = "GRID"
         const val LAYOUT_LIST = "LIST"
         const val SORT_RECENT = "RECENT"

@@ -331,4 +331,16 @@
     <string name="categories_new">New category</string>
     <string name="categories_add">Add</string>
     <string name="done">Done</string>
+    <string name="page_action_failed">Could not use the page: %1$s</string>
+    <string name="page_saved">Page saved to Pictures/Kazetsumi</string>
+    <string name="page_cover_set">Cover updated</string>
+    <string name="page_share">Share page</string>
+    <string name="page_save">Save to Pictures</string>
+    <string name="page_set_cover">Use as cover</string>
+    <string name="reader_info">Show page, clock, and battery</string>
+    <string name="reader_trim_borders">Trim page borders</string>
+    <string name="reader_background">Background</string>
+    <string name="reader_background_black">Black</string>
+    <string name="reader_background_gray">Gray</string>
+    <string name="reader_background_white">White</string>
 </resources>
