@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Environment
 import android.util.Log
+import com.kazetsumi.app.library.FileNames
 import java.io.File
 
 /**
@@ -19,8 +20,6 @@ object DownloadPaths {
     private const val STAGING_DIR = "download-staging"
     private const val APP_ARCHIVE = "download-archive.sqlite3"
     private const val PUBLIC_ARCHIVE = "download-archive-public.sqlite3"
-    private const val MAX_SEGMENT_LENGTH = 80
-    private val UNSAFE_PATH_CHARS = Regex("""[^A-Za-z0-9 ._-]""")
 
     /** True when this Android version can save to the shared Download folder. */
     val publicFolderSupported get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
@@ -48,21 +47,26 @@ object DownloadPaths {
         id: String,
     ): File = File(File(context.cacheDir, STAGING_DIR), id)
 
-    /** Target PDF path inside [root]: `<site>/<manga>/<chapter>.pdf` with safe, length-capped segments. */
+    /**
+     * Target PDF path inside [root]: `<site>/<manga>/<chapter>.pdf` with safe, length-capped segments.
+     * A path that is [taken] by another chapter gets a number instead of being overwritten.
+     */
     fun pdfTarget(
         root: File,
         site: String,
         mangaTitle: String,
         chapterLabel: String,
-    ): File = archiveTarget(root, site, mangaTitle, chapterLabel, "pdf")
+        taken: (String) -> Boolean = { false },
+    ): File = archiveTarget(root, site, mangaTitle, chapterLabel, "pdf", taken)
 
-    /** Target CBZ path inside [root]: `<site>/<manga>/<chapter>.cbz` with safe, length-capped segments. */
+    /** Target CBZ path inside [root]; same rules as [pdfTarget]. */
     fun cbzTarget(
         root: File,
         site: String,
         mangaTitle: String,
         chapterLabel: String,
-    ): File = archiveTarget(root, site, mangaTitle, chapterLabel, "cbz")
+        taken: (String) -> Boolean = { false },
+    ): File = archiveTarget(root, site, mangaTitle, chapterLabel, "cbz", taken)
 
     private fun archiveTarget(
         root: File,
@@ -70,24 +74,14 @@ object DownloadPaths {
         mangaTitle: String,
         chapterLabel: String,
         extension: String,
+        taken: (String) -> Boolean,
     ): File {
-        val siteDir = sanitizeSegment(site, fallback = "manga")
-        val mangaDir = sanitizeSegment(mangaTitle, fallback = "untitled")
-        val fileName = sanitizeSegment(chapterLabel, fallback = "chapter")
-        return File(File(File(root, siteDir), mangaDir), "$fileName.$extension")
+        val siteDir = FileNames.safe(site, fallback = "manga")
+        val mangaDir = FileNames.safe(mangaTitle, fallback = "untitled")
+        val folder = File(File(root, siteDir), mangaDir)
+        val fileName = FileNames.unique(FileNames.safe(chapterLabel, fallback = "chapter")) { taken(File(folder, "$it.$extension").path) }
+        return File(folder, "$fileName.$extension")
     }
-
-    internal fun sanitizeSegment(
-        raw: String,
-        fallback: String,
-    ): String =
-        raw
-            .trim()
-            .replace(UNSAFE_PATH_CHARS, "_")
-            .trim('.', ' ', '_')
-            .take(MAX_SEGMENT_LENGTH)
-            .trimEnd('.', ' ', '_')
-            .ifBlank { fallback }
 
     private fun publicRoot(): File? {
         if (!publicFolderSupported) return null

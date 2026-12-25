@@ -170,7 +170,7 @@ fun LibraryDetailScreen(
         val quality = PdfQuality.fromSetting(container.settings.pdfQuality.value)
         scope.launch {
             try {
-                ShareActions.shareChapters(context, chapters.map { it to "$title ${it.label}" }, format, quality)
+                ShareActions.shareChapters(context, chapters, title, format, quality)
             } catch (e: IOException) {
                 Log.w(TAG, "Export failed", e)
                 messages.show(resources.getString(R.string.export_failed, e.message.orEmpty()))
@@ -184,7 +184,7 @@ fun LibraryDetailScreen(
     ) {
         val title = manga?.title.orEmpty()
         val quality = PdfQuality.fromSetting(container.settings.pdfQuality.value)
-        // Chapters are stored newest-first; merge oldest-first so pages read in volume order.
+        // Chapters are stored newest first by number; merge oldest-first so pages read in volume order.
         val ordered = chapters.reversed()
         val name = "$title (${ordered.size} chapters)"
         scope.launch {

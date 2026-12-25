@@ -93,6 +93,7 @@ import com.kazetsumi.app.engine.EngineFailure
 import com.kazetsumi.app.engine.RemotePage
 import com.kazetsumi.app.library.CbzPages
 import com.kazetsumi.app.library.ChapterFiles
+import com.kazetsumi.app.library.FileNames
 import com.kazetsumi.app.library.LibraryChapter
 import com.kazetsumi.app.library.PdfPages
 import com.kazetsumi.app.settings.Settings
@@ -568,7 +569,7 @@ fun ReaderScreen(
         val index = pageMenu
         val messages = LocalAppMessages.current
         val resources = LocalResources.current
-        val pageName = "${title.ifEmpty { "page" }} ${index + 1}"
+        val pageName = FileNames.titled(title.ifEmpty { "page" }, "${index + 1}")
 
         // Each action loads the page as a bitmap first, from whichever source the reader shows.
         fun withPage(action: suspend (Bitmap) -> Unit) {
