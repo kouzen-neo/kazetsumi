@@ -7,6 +7,7 @@ import datetime
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 from kazetsumi_engine import doh, errors, site_fixes
 
@@ -55,17 +56,16 @@ if __name__ == "__main__":
 
 
 class SiteFixesTest(unittest.TestCase):
-    def test_rawkuma_reads_both_quote_styles_once(self):
-        page = (
-            '<img alt="Cover" class="wp-post-image" src="https://example.org/cover.jpg">'
-            '<img src="https://cdn.example.org/t/1.jpg" alt="" />'
-            "<img src='https://cdn.example.org/t/2.jpg'>"
-            '<img src="https://cdn.example.org/t/1.jpg" alt="" />'
-        )
-        self.assertEqual(site_fixes.rawkuma_images(page), [
-            ("https://cdn.example.org/t/1.jpg", None),
-            ("https://cdn.example.org/t/2.jpg", None),
-        ])
+    def test_a_fix_that_no_longer_fits_is_skipped(self):
+        applied = []
+
+        def outdated():
+            raise AttributeError("extractor changed")
+
+        with mock.patch.object(site_fixes, "FIXES", (outdated, lambda: applied.append(True))):
+            with self.assertLogs(site_fixes.log, "WARNING"):
+                site_fixes.apply()
+        self.assertEqual(applied, [True])
 
 
 class JobsHelpersTest(unittest.TestCase):

@@ -115,7 +115,7 @@ class LibraryStore(
         sourceId: String = "",
     ) = update { list, read ->
         val existing = list.firstOrNull { it.key == ref.key }
-        val chapters = (existing?.chapters.orEmpty().filterNot { it.url == chapter.url } + chapter).sortedByDescending { it.downloadedAt }
+        val chapters = ChapterOrder.newestFirst(existing?.chapters.orEmpty().filterNot { it.url == chapter.url } + chapter)
         val entry =
             LibraryManga(
                 key = ref.key,
@@ -379,8 +379,9 @@ class LibraryStore(
         update { list, read ->
             val current = list.firstOrNull { it.key == manga.key }
             val chapters =
-                (current?.chapters.orEmpty() + manga.chapters.filter { old -> current?.chapters.orEmpty().none { it.url == old.url } })
-                    .sortedByDescending { it.downloadedAt }
+                ChapterOrder.newestFirst(
+                    current?.chapters.orEmpty() + manga.chapters.filter { old -> current?.chapters.orEmpty().none { it.url == old.url } },
+                )
             val merged =
                 (current ?: manga).copy(
                     chapters = chapters,
@@ -454,7 +455,9 @@ class LibraryStore(
         return try {
             val parsed = gson.fromJson(file.readText(), LibraryFile::class.java) ?: LibraryFile()
             val mergedRead = parsed.readUrls + parsed.manga.flatMap { it.readChapters }
-            parsed.copy(readUrls = mergedRead)
+            // Older versions saved chapters in download order.
+            val ordered = parsed.manga.map { it.copy(chapters = ChapterOrder.newestFirst(it.chapters)) }
+            parsed.copy(manga = ordered, readUrls = mergedRead)
         } catch (e: JsonParseException) {
             Log.e(TAG, "Library file is damaged; keeping a copy and starting empty", e)
             file.copyTo(File(file.path + ".damaged"), overwrite = true)
