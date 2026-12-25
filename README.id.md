@@ -6,7 +6,7 @@
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg?style=for-the-badge" alt="License: Apache 2.0"></a>
     <a href="https://github.com/kouzen-neo/kazetsumi/releases"><img src="https://img.shields.io/github/v/release/kouzen-neo/kazetsumi?style=for-the-badge&color=7CC4FF" alt="Latest release"></a>
     <a href="https://developer.android.com"><img src="https://img.shields.io/badge/Android-API%2026%2B-3DDC84.svg?style=for-the-badge&logo=android&logoColor=white" alt="Android 8.0+"></a>
-    <a href="https://github.com/mikf/gallery-dl"><img src="https://img.shields.io/badge/gallery--dl-1.32.22-14213D.svg?style=for-the-badge" alt="gallery-dl 1.32.22"></a>
+    <a href="https://github.com/mikf/gallery-dl"><img src="https://img.shields.io/badge/gallery--dl-1.32.23-14213D.svg?style=for-the-badge" alt="gallery-dl 1.32.23"></a>
     <a href="https://www.python.org/downloads/android/"><img src="https://img.shields.io/badge/Python-3.14-3776AB.svg?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.14"></a>
     <a href="https://developer.android.com/compose"><img src="https://img.shields.io/badge/Jetpack_Compose-Material_3_Expressive-7CC4FF.svg?style=for-the-badge&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose"></a>
   </p>
