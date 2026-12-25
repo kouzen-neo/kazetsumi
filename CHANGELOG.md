@@ -4,6 +4,25 @@ All notable changes to Kazetsumi are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Updates.** New chapters of bookmarked manga in one list, newest first, to read or download. Open
+  it from the Library header, which counts the new ones, or from More.
+- **Save as PDF or CBZ.** Pick the place in the system file manager: one chapter, one file per
+  chapter, or several chapters in one file. This replaces Share as PDF/CBZ and Merge volume.
+
+### Changed
+
+- **One page per manga.** Browse and Library open the same page: every chapter with its download
+  state, also for chapters the site no longer lists. Tap reads, long press selects.
+- **Slimmer manga header, Browse, and More.** One main button on the manga page, the source as the
+  title of Browse, and settings grouped into short pages.
+- **Kazeko stays out of the way.** The Translate button on every chapter is gone. "Send to Kazeko" is
+  in the chapter menu when Kazeko is installed; otherwise the menu has "Share pages".
+- **"To translate" is no longer a standard category.** Manga already in it stay there.
+
 ## [v0.5.0] - 2026-12-25
 
 ### Changed
