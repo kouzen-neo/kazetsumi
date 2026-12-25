@@ -15,7 +15,8 @@ import androidx.compose.ui.text.style.TextOverflow
 @Composable
 fun <T> SegmentedChoice(
     options: List<Pair<T, String>>,
-    selected: T,
+    /** Null when no option applies. */
+    selected: T?,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
 ) {

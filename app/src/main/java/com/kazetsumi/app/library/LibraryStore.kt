@@ -63,12 +63,14 @@ data class LibraryManga(
     val readChapters: Set<String> = emptySet(),
     val lastReadChapterUrl: String = "",
     val lastReadPage: Int = 0,
-    /** Optional user category: "", "READING", "TO_TRANSLATE", or "COMPLETED". */
+    /** A CATEGORY_ value of [LibraryStore] or the name of a custom category. */
     val category: String = "",
     /** Chapters discovered since the user last checked this manga. */
     val newChaptersCount: Int = 0,
     /** Chapter URLs already seen during previous update checks. */
     val knownChapterUrls: Set<String> = emptySet(),
+    /** Chapters found by update checks, newest first, for the Updates page. */
+    val updates: List<ChapterUpdate> = emptyList(),
     /** Reading mode chosen for this manga ("" uses the language default or the global setting). */
     val readerMode: String = "",
 )
@@ -117,7 +119,7 @@ class LibraryStore(
         val existing = list.firstOrNull { it.key == ref.key }
         val chapters = ChapterOrder.newestFirst(existing?.chapters.orEmpty().filterNot { it.url == chapter.url } + chapter)
         val entry =
-            LibraryManga(
+            (existing ?: LibraryManga()).copy(
                 key = ref.key,
                 title = ref.title.ifEmpty { existing?.title.orEmpty() },
                 site = ref.site,
@@ -125,14 +127,7 @@ class LibraryStore(
                 coverUrl = keptCover(existing?.coverUrl) ?: ref.coverUrl ?: existing?.coverUrl,
                 chapters = chapters,
                 updatedAt = chapter.downloadedAt,
-                bookmarked = existing?.bookmarked ?: false,
                 sourceId = sourceId.ifEmpty { existing?.sourceId.orEmpty() },
-                readChapters = existing?.readChapters.orEmpty(),
-                lastReadChapterUrl = existing?.lastReadChapterUrl.orEmpty(),
-                lastReadPage = existing?.lastReadPage ?: 0,
-                category = existing?.category.orEmpty(),
-                readerMode = existing?.readerMode.orEmpty(),
-                newChaptersCount = existing?.newChaptersCount ?: 0,
                 knownChapterUrls = existing?.knownChapterUrls.orEmpty() + chapter.url,
             )
         (listOf(entry) + list.filterNot { it.key == ref.key }) to read
@@ -183,7 +178,7 @@ class LibraryStore(
         return nowBookmarked
     }
 
-    /** Assigns a category tag ("", "READING", "TO_TRANSLATE", "COMPLETED") to a Library entry. */
+    /** Assigns a category (a CATEGORY_ value or a custom name) to a Library entry. */
     suspend fun setCategory(
         key: String,
         category: String,
@@ -298,36 +293,35 @@ class LibraryStore(
     }
 
     /**
-     * Compares [latestChapterUrls] against what was previously known for [key].
-     * The first check seeds the baseline without inflating the badge; subsequent checks count new chapters.
+     * Compares [latest] against what was previously known for [key].
+     * The first check seeds the baseline without inflating the badge; subsequent checks count new
+     * chapters and keep them for the Updates page.
      * Returns the URLs found new by this check.
      */
     suspend fun recordChapterScan(
         key: String,
-        latestChapterUrls: Set<String>,
+        latest: List<ChapterUpdate>,
     ): Set<String> {
         var added = emptySet<String>()
+        val now = System.currentTimeMillis()
         update { list, read ->
             val next =
                 list.map { manga ->
                     if (manga.key != key) return@map manga
-                    val baseline = manga.knownChapterUrls + manga.chapters.map { it.url } + manga.readChapters
-                    if (baseline.isEmpty()) {
-                        manga.copy(knownChapterUrls = latestChapterUrls)
-                    } else {
-                        val fresh = latestChapterUrls - baseline
-                        added = fresh
-                        manga.copy(
-                            knownChapterUrls = baseline + latestChapterUrls,
-                            newChaptersCount = manga.newChaptersCount + fresh.size,
-                            updatedAt = if (fresh.isNotEmpty()) System.currentTimeMillis() else manga.updatedAt,
-                        )
-                    }
+                    val result = ChapterScan.apply(manga, latest, now)
+                    added = result.newUrls
+                    result.manga
                 }
             next to read
         }
         return added
     }
+
+    /** Empties the Updates page; the chapters themselves stay known. */
+    suspend fun clearUpdates() =
+        update { list, read ->
+            list.map { if (it.updates.isEmpty()) it else it.copy(updates = emptyList()) } to read
+        }
 
     /** Clears the "new chapters" badge once the user opens the manga's chapter list. */
     suspend fun clearNewChapters(key: String) =
@@ -485,9 +479,10 @@ class LibraryStore(
         const val FORMAT_VERSION = 1
         const val CATEGORY_NONE = ""
         const val CATEGORY_READING = "READING"
+
+        /** No longer offered; kept for libraries that already use it. */
         const val CATEGORY_TO_TRANSLATE = "TO_TRANSLATE"
         const val CATEGORY_COMPLETED = "COMPLETED"
-        val CATEGORIES = listOf(CATEGORY_NONE, CATEGORY_READING, CATEGORY_TO_TRANSLATE, CATEGORY_COMPLETED)
         private const val TAG = "LibraryStore"
         private const val FILE_NAME = "library.json"
     }

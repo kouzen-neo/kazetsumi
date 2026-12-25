@@ -5,40 +5,63 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ReadingProgressTest {
-    private val chapters = listOf("c3", "c2", "c1").map { LibraryChapter(url = it, label = it.uppercase()) }
+    private fun chapter(
+        number: String,
+        downloaded: Boolean = false,
+        language: String = "en",
+        url: String = "c$number",
+    ) = MangaChapter(url, "C$number", number, language, local = if (downloaded) LibraryChapter(url = url) else null)
+
+    private val chapters = listOf(chapter("3"), chapter("2"), chapter("1"))
+
+    private fun continueUrl(
+        list: List<MangaChapter>,
+        lastRead: String = "",
+        read: Set<String> = emptySet(),
+    ) = ReadingProgress.continueTarget(list, lastRead) { it in read }?.url
 
     @Test
     fun continueOpensUnfinishedLastChapter() {
-        val manga = LibraryManga(chapters = chapters, lastReadChapterUrl = "c2", lastReadPage = 4)
-        val target = ReadingProgress.continueTarget(manga, emptySet())
-        assertEquals("c2", target?.chapterUrl)
-        assertEquals("C2", target?.label)
+        assertEquals("c2", continueUrl(chapters, lastRead = "c2"))
     }
 
     @Test
     fun continueMovesToNextUnreadAfterFinishedChapter() {
-        val manga = LibraryManga(chapters = chapters, lastReadChapterUrl = "c1")
-        assertEquals("c2", ReadingProgress.continueTarget(manga, setOf("c1"))?.chapterUrl)
+        assertEquals("c2", continueUrl(chapters, lastRead = "c1", read = setOf("c1")))
+        assertEquals("c3", continueUrl(chapters, read = setOf("c1", "c2")))
     }
 
     @Test
-    fun continueStartsWithOldestUnreadWhenNothingWasOpened() {
-        val manga = LibraryManga(chapters = chapters)
-        assertEquals("c1", ReadingProgress.continueTarget(manga, emptySet())?.chapterUrl)
+    fun continueStartsWithTheOldestChapter() {
+        assertEquals("c1", continueUrl(chapters))
     }
 
     @Test
-    fun continueKeepsOnlineChapterWithoutLocalFiles() {
-        val manga = LibraryManga(chapters = chapters, lastReadChapterUrl = "online")
-        val target = ReadingProgress.continueTarget(manga, emptySet())
-        assertEquals("online", target?.chapterUrl)
-        assertNull(target?.local)
+    fun continuePrefersDownloadsWhenNothingWasOpened() {
+        assertEquals("c2", continueUrl(listOf(chapter("3"), chapter("2", downloaded = true), chapter("1"))))
+    }
+
+    @Test
+    fun continueKeepsAChapterThatIsNotListed() {
+        assertEquals("online", continueUrl(chapters, lastRead = "online"))
+    }
+
+    @Test
+    fun continueSkipsOtherLanguagesAndCopiesOfReadChapters() {
+        val list =
+            listOf(
+                chapter("3", language = "en"),
+                chapter("2", language = "es", url = "es2"),
+                chapter("1", language = "en", url = "other-group"),
+                chapter("1", language = "en"),
+            )
+        assertEquals("c3", continueUrl(list, lastRead = "c1", read = setOf("c1")))
+        assertNull(continueUrl(list))
     }
 
     @Test
     fun continueIsNullWhenEverythingIsRead() {
-        val manga = LibraryManga(chapters = chapters, lastReadChapterUrl = "c3")
-        assertNull(ReadingProgress.continueTarget(manga, setOf("c1", "c2", "c3")))
+        assertNull(continueUrl(chapters, lastRead = "c3", read = setOf("c1", "c2", "c3")))
     }
 
     @Test

@@ -20,14 +20,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.automirrored.rounded.ViewList
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,13 +43,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,20 +57,19 @@ import com.kazetsumi.app.library.CbzPages
 import com.kazetsumi.app.library.ChapterFiles
 import com.kazetsumi.app.library.LibraryChapter
 import com.kazetsumi.app.library.LibraryManga
-import com.kazetsumi.app.library.LibraryUpdates
 import com.kazetsumi.app.library.PdfPages
+import com.kazetsumi.app.library.UpdateFeed
 import com.kazetsumi.app.settings.Settings
 import com.kazetsumi.app.ui.components.Cover
 import com.kazetsumi.app.ui.components.CoverTile
 import com.kazetsumi.app.ui.components.EmptyState
-import com.kazetsumi.app.ui.components.LocalAppMessages
 import com.kazetsumi.app.ui.components.ScreenHeader
 import com.kazetsumi.app.ui.components.SearchField
 import com.kazetsumi.app.ui.components.appContainer
+import com.kazetsumi.app.ui.components.rememberLibraryRefresh
 import com.kazetsumi.app.ui.components.screenContentPadding
 import com.kazetsumi.app.ui.theme.Corners
 import com.kazetsumi.app.ui.theme.Dimens
-import kotlinx.coroutines.launch
 import java.io.File
 
 private enum class LibraryFilter { ALL, BOOKMARKED, DOWNLOADED, UNREAD, CATEGORY }
@@ -77,6 +79,7 @@ private enum class LibraryFilter { ALL, BOOKMARKED, DOWNLOADED, UNREAD, CATEGORY
 fun LibraryScreen(
     onOpen: (String) -> Unit,
     onBrowse: () -> Unit,
+    onUpdates: () -> Unit,
 ) {
     val container = appContainer()
     val manga by container.library.manga.collectAsStateWithLifecycle()
@@ -84,9 +87,9 @@ fun LibraryScreen(
     val sort by container.settings.librarySort.flow
         .collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val resources = LocalResources.current
-    val messages = LocalAppMessages.current
-    val scope = rememberCoroutineScope()
+    val refresh = rememberLibraryRefresh()
+    val updatesSeenAt by container.settings.updatesSeenAt.flow
+        .collectAsStateWithLifecycle()
 
     var filter by remember { mutableStateOf(LibraryFilter.ALL) }
     // The category shown while [filter] is CATEGORY.
@@ -96,8 +99,6 @@ fun LibraryScreen(
     val listLayout = layout == Settings.LAYOUT_LIST
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
-    var sortMenuOpen by remember { mutableStateOf(false) }
-    var refreshing by remember { mutableStateOf(false) }
 
     fun hasUnread(item: LibraryManga): Boolean =
         item.newChaptersCount > 0 || item.chapters.any { it.url !in readUrls && it.url !in item.readChapters }
@@ -136,6 +137,7 @@ fun LibraryScreen(
                 subtitle = if (manga.isEmpty()) null else pluralStringResource(R.plurals.title_count, manga.size, manga.size),
             ) {
                 if (manga.isNotEmpty()) {
+                    UpdatesButton(UpdateFeed.unseenCount(manga, readUrls, updatesSeenAt.toLongOrNull() ?: 0L), onUpdates)
                     IconButton(onClick = {
                         searching = !searching
                         if (!searching) query = ""
@@ -145,34 +147,7 @@ fun LibraryScreen(
                             stringResource(if (searching) R.string.clear_search else R.string.library_search),
                         )
                     }
-                    IconButton(onClick = {
-                        container.settings.libraryLayout.set(if (listLayout) Settings.LAYOUT_GRID else Settings.LAYOUT_LIST)
-                    }) {
-                        Icon(
-                            if (listLayout) Icons.Rounded.GridView else Icons.AutoMirrored.Rounded.ViewList,
-                            stringResource(if (listLayout) R.string.layout_grid else R.string.layout_list),
-                        )
-                    }
-                    Box {
-                        IconButton(onClick = { sortMenuOpen = true }) {
-                            Icon(Icons.AutoMirrored.Rounded.Sort, stringResource(R.string.library_sort))
-                        }
-                        DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
-                            listOf(
-                                Settings.SORT_RECENT to R.string.sort_recent,
-                                Settings.SORT_TITLE to R.string.sort_title,
-                                Settings.SORT_UNREAD to R.string.sort_unread,
-                            ).forEach { (value, labelRes) ->
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(labelRes)) },
-                                    onClick = {
-                                        sortMenuOpen = false
-                                        container.settings.librarySort.set(value)
-                                    },
-                                )
-                            }
-                        }
-                    }
+                    SortMenu(sort, listLayout)
                 }
             }
         },
@@ -210,8 +185,7 @@ fun LibraryScreen(
                     }
                     if (manga.any(::hasUnread)) add(Triple(LibraryFilter.UNREAD, "", stringResource(R.string.library_filter_unread)))
                     val used = manga.map { it.category }.filter { it.isNotEmpty() }.toSet()
-                    val ordered = BUILT_IN_CATEGORIES.map { it.first } + container.settings.categoryList
-                    (ordered.filter { it in used } + (used - ordered.toSet()).sorted()).forEach {
+                    categoryOptions(container.settings.categoryList, used).filter { it in used }.forEach {
                         add(Triple(LibraryFilter.CATEGORY, it, categoryLabel(it)))
                     }
                 }
@@ -236,22 +210,8 @@ fun LibraryScreen(
                 }
             }
             PullToRefreshBox(
-                isRefreshing = refreshing,
-                onRefresh = {
-                    if (refreshing) return@PullToRefreshBox
-                    refreshing = true
-                    scope.launch {
-                        val found = LibraryUpdates.refreshAll(container)
-                        refreshing = false
-                        messages.show(
-                            if (found > 0) {
-                                resources.getQuantityString(R.plurals.updates_found, found, found)
-                            } else {
-                                resources.getString(R.string.updates_none)
-                            },
-                        )
-                    }
-                },
+                isRefreshing = refresh.running,
+                onRefresh = refresh.start,
                 modifier = Modifier.fillMaxSize(),
             ) {
                 LazyVerticalGrid(
@@ -283,6 +243,57 @@ fun LibraryScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+/** Opens the Updates page; counts chapters found since it was last open. */
+@Composable
+private fun UpdatesButton(
+    count: Int,
+    onClick: () -> Unit,
+) {
+    IconButton(onClick = onClick) {
+        BadgedBox(badge = { if (count > 0) Badge { Text(count.toString()) } }) {
+            Icon(Icons.Rounded.NewReleases, stringResource(R.string.updates_title))
+        }
+    }
+}
+
+/** Sort order, and grid or list. */
+@Composable
+private fun SortMenu(
+    sort: String,
+    listLayout: Boolean,
+) {
+    val settings = appContainer().settings
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, stringResource(R.string.library_sort)) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            listOf(
+                Settings.SORT_RECENT to R.string.sort_recent,
+                Settings.SORT_TITLE to R.string.sort_title,
+                Settings.SORT_UNREAD to R.string.sort_unread,
+            ).forEach { (value, label) ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(label)) },
+                    trailingIcon = { if (sort == value) Icon(Icons.Rounded.Check, stringResource(R.string.selected_option)) },
+                    onClick = {
+                        open = false
+                        settings.librarySort.set(value)
+                    },
+                )
+            }
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text(stringResource(if (listLayout) R.string.layout_grid else R.string.layout_list)) },
+                trailingIcon = { Icon(if (listLayout) Icons.Rounded.GridView else Icons.AutoMirrored.Rounded.ViewList, null) },
+                onClick = {
+                    open = false
+                    settings.libraryLayout.set(if (listLayout) Settings.LAYOUT_GRID else Settings.LAYOUT_LIST)
+                },
+            )
         }
     }
 }

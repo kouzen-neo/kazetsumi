@@ -112,6 +112,9 @@ class Settings(
     /** Periodically check bookmarked manga for new chapters in the background. */
     val checkUpdates = BooleanSetting(prefs, "check_updates", default = false)
 
+    /** Newest entry of the Updates page the user has seen, epoch milliseconds as text. */
+    val updatesSeenAt = StringSetting(prefs, "updates_seen_at", default = "0")
+
     /**
      * The in-app browser retries sites that fail to load through DNS-over-HTTPS. Sites that
      * load normally (or through a VPN) are never rerouted.
@@ -145,10 +148,10 @@ class Settings(
     /** Delete a downloaded chapter once it has been read to the end and the reader closes. */
     val deleteAfterReading = BooleanSetting(prefs, "delete_after_reading", default = false)
 
-    /** Library detail lists chapters oldest first instead of newest first. */
+    /** Manga pages list chapters oldest first instead of newest first. */
     val oldestFirst = BooleanSetting(prefs, "chapters_oldest_first", default = false)
 
-    /** Library detail hides chapters already read. */
+    /** Manga pages hide chapters already read. */
     val hideRead = BooleanSetting(prefs, "chapters_hide_read", default = false)
 
     private val booleans =
