@@ -149,27 +149,7 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
           REPO_URL: ${{ github.server_url }}/${{ github.repository }}
         run: |
-          awk -v v="v$VERSION" 'index($0, "## [" v "]") == 1 { flag=1; next } flag && /^## \[/ { exit } flag { print }' \
-            CHANGELOG.md > section.md
-          {
-            echo "# Kazetsumi v$VERSION"
-            cat section.md
-            echo ""
-            echo "---"
-            echo ""
-            echo "## Download"
-            echo ""
-            echo "For 64-bit ARM phones with Android 8.0 or newer: **\`Kazetsumi-arm64-v8a-v$VERSION.apk\`**."
-            echo ""
-            grep Kazetsumi- apks/sha256sums.txt | while read -r hash file; do
-              echo "- \`$file\` ($(du -h "apks/$file" | cut -f1))"
-              echo "  sha256: \`$hash\`"
-            done
-            echo ""
-            echo "\`gallery-dl-source-v$VERSION.zip\` is not needed to use the app: it is the source of gallery-dl (GPL-2.0) and the Python libraries bundled in the APK, as published on PyPI."
-            echo ""
-            echo "*Full changelog: [CHANGELOG.md]($REPO_URL/blob/main/CHANGELOG.md)*"
-          } > body.md
+          python3 tools/release_notes.py "$VERSION" apks/sha256sums.txt "$REPO_URL" > body.md
           cat body.md
       - name: Publish
         env:

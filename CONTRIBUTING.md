@@ -63,7 +63,8 @@ under `engine/` under GPL-2.0-only (see `engine/LICENSE`), the same as the files
 
 Add a `## [vX.Y.Z]` section to `CHANGELOG.md`, then run the Release workflow from the Actions tab
 with that version (or push the tag `vX.Y.Z`). It builds signed APKs, attaches the bundled
-engine wheels and uses the changelog section as the release description.
+engine wheels and uses the changelog section as the release description. Text above the section's
+first `###` becomes the summary at the top of the description.
 
 ## Reporting a security problem
 
