@@ -15,7 +15,7 @@
     <string name="cancel">Cancel</string>
     <string name="delete">Delete</string>
     <string name="select_all">Select all</string>
-    <string name="selected">Selected</string>
+    <string name="selected_option">Selected</string>
     <string name="select_chapter">Select chapter</string>
     <string name="select_chapters">Select chapters</string>
     <string name="download_chapter">Download</string>

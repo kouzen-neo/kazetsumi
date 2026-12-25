@@ -289,7 +289,7 @@ private fun BrowseHeader(
                     sources.forEach { (key, name) ->
                         DropdownMenuItem(
                             text = { Text(name) },
-                            trailingIcon = { if (key == selected) Icon(Icons.Rounded.Check, stringResource(R.string.selected)) },
+                            trailingIcon = { if (key == selected) Icon(Icons.Rounded.Check, stringResource(R.string.selected_option)) },
                             onClick = {
                                 open = false
                                 onSource(key)

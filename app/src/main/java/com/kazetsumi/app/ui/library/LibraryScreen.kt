@@ -278,7 +278,7 @@ private fun SortMenu(
             ).forEach { (value, label) ->
                 DropdownMenuItem(
                     text = { Text(stringResource(label)) },
-                    trailingIcon = { if (sort == value) Icon(Icons.Rounded.Check, stringResource(R.string.selected)) },
+                    trailingIcon = { if (sort == value) Icon(Icons.Rounded.Check, stringResource(R.string.selected_option)) },
                     onClick = {
                         open = false
                         settings.librarySort.set(value)
