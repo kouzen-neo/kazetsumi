@@ -1,34 +1,40 @@
 package com.kazetsumi.app.library
 
-/** The chapter a Continue reading button opens; [local] is set when it is downloaded. */
-data class ContinueTarget(
-    val chapterUrl: String,
-    val label: String,
-    val local: LibraryChapter?,
-)
-
 /** Reading-order helpers. Chapter lists are newest first, as Library and the sources store them. */
 object ReadingProgress {
     /**
      * The chapter to continue: the last opened one while it is unfinished, otherwise the next
-     * downloaded unread chapter after it, otherwise the oldest downloaded unread chapter.
-     * Null when every downloaded chapter is read.
+     * unread one after it, otherwise the oldest downloaded unread one. A manga nobody started
+     * begins at its oldest chapter, unless the list mixes languages and the choice is unclear.
+     * Null when there is nothing left to read.
      */
     fun continueTarget(
-        manga: LibraryManga,
-        readUrls: Set<String>,
-    ): ContinueTarget? {
-        fun isRead(url: String) = url in readUrls || url in manga.readChapters
-        val chapters = manga.chapters
-        val last = manga.lastReadChapterUrl
-        if (last.isNotEmpty()) {
-            val lastLocal = chapters.firstOrNull { it.url == last }
-            if (!isRead(last)) return ContinueTarget(last, lastLocal?.label.orEmpty(), lastLocal)
-            val index = chapters.indexOf(lastLocal)
-            val newer = if (index > 0) chapters.subList(0, index) else emptyList()
-            newer.lastOrNull { !isRead(it.url) }?.let { return ContinueTarget(it.url, it.label, it) }
-        }
-        return chapters.lastOrNull { !isRead(it.url) }?.let { ContinueTarget(it.url, it.label, it) }
+        newestFirst: List<MangaChapter>,
+        lastRead: String,
+        isRead: (String) -> Boolean,
+    ): MangaChapter? {
+        val last = newestFirst.firstOrNull { it.url == lastRead }
+        // The list may still be loading, or the site dropped the chapter; it can be opened by its link.
+        if (last == null && lastRead.isNotEmpty() && !isRead(lastRead)) return MangaChapter(lastRead, label = "")
+        if (last != null && !isRead(last.url)) return last
+        val finished = last ?: newestFirst.firstOrNull { isRead(it.url) }
+        val next = finished?.let { nextAfter(it, newestFirst, isRead) }
+        val downloaded = newestFirst.lastOrNull { it.isDownloaded && !isRead(it.url) }
+        val start = newestFirst.lastOrNull().takeIf { finished == null && newestFirst.distinctBy { it.language }.size == 1 }
+        return next ?: downloaded ?: start
+    }
+
+    /** The first unread chapter newer than [finished] in its language, skipping other groups' copies of read chapters. */
+    private fun nextAfter(
+        finished: MangaChapter,
+        newestFirst: List<MangaChapter>,
+        isRead: (String) -> Boolean,
+    ): MangaChapter? {
+        val sameLanguage = newestFirst.filter { it.language == finished.language }
+        val readNumbers = sameLanguage.filter { isRead(it.url) && it.number.isNotEmpty() }.map { it.number }.toSet()
+        return sameLanguage
+            .takeWhile { it.url != finished.url }
+            .lastOrNull { !isRead(it.url) && it.number !in readNumbers }
     }
 
     /** [url] and every chapter older than it in a newest-first list; empty when [url] is not listed. */

@@ -9,6 +9,7 @@ object Routes {
     const val DOWNLOADS = "downloads"
     const val MORE = "more"
     const val SITES = "sites"
+    const val UPDATES = "updates"
 
     /** Supported sites opened from the browser: picking one returns it in [PICKED_URL]. */
     const val SITES_PICK = "sites/pick"
@@ -30,6 +31,8 @@ object Routes {
     const val BROWSER = "browser?$ARG_URL={$ARG_URL}"
     const val ARG_QUERY = "query"
     const val SEARCH_ALL = "search_all?$ARG_QUERY={$ARG_QUERY}"
+    const val ARG_SECTION = "section"
+    const val MORE_SECTION = "more/{$ARG_SECTION}"
     const val LIBRARY_DETAIL = "library/{$ARG_KEY}"
     const val READER =
         "reader?$ARG_DIR={$ARG_DIR}&$ARG_PDF={$ARG_PDF}&$ARG_CBZ={$ARG_CBZ}&$ARG_URL={$ARG_URL}" +
@@ -47,6 +50,8 @@ object Routes {
     fun browser(url: String = "") = "browser?$ARG_URL=${Uri.encode(url)}"
 
     fun searchAll(query: String) = "search_all?$ARG_QUERY=${Uri.encode(query)}"
+
+    fun moreSection(section: String) = "more/$section"
 
     fun libraryDetail(key: String) = "library/${Uri.encode(key)}"
 

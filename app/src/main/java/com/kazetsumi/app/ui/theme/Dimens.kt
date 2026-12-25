@@ -13,12 +13,6 @@ object Dimens {
     /** Small icon beside a label (header buttons, status lines). */
     val IconS = 18.dp
 
-    /** Icon inside a small button. */
-    val IconXs = 16.dp
-
-    /** Height of a compact button inside a list card. */
-    val SmallButton = 32.dp
-
     /** Cover width in a download row. */
     val DownloadCover = 44.dp
     val ScreenMargin = SpaceL
@@ -46,8 +40,11 @@ object Dimens {
     val RecentCoverWidth = 96.dp
     val DetailCoverWidth = 120.dp
 
-    /** Outline of a picked card in selection mode. */
-    val SelectedBorder = 2.dp
+    val ChapterRowHeight = 60.dp
+
+    /** Smallest touch target, also the space of an icon button. */
+    val TouchTarget = 48.dp
+    val SmallProgressStroke = 3.dp
 
     /** Letter square of a site on the browser start page. */
     val SiteInitial = 40.dp

@@ -29,6 +29,14 @@ object ChapterOrder {
             .reversed()
     }
 
+    /** The chapter number in [label], or "" when it has none. */
+    fun numberOf(label: String): String =
+        LABEL
+            .find(label)
+            ?.groupValues
+            ?.get(2)
+            .orEmpty()
+
     private fun positionOf(label: String): Position? {
         val (volume, number) = LABEL.find(label)?.destructured ?: return null
         return number.toBigDecimalOrNull()?.let { Position(volume.toBigDecimalOrNull(), it) }

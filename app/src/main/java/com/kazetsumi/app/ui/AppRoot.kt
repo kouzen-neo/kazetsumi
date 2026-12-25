@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -47,9 +48,7 @@ import com.kazetsumi.app.R
 import com.kazetsumi.app.Shortcuts
 import com.kazetsumi.app.ui.browse.BrowseScreen
 import com.kazetsumi.app.ui.browse.GlobalSearchScreen
-import com.kazetsumi.app.ui.browse.MangaDetailScreen
 import com.kazetsumi.app.ui.browser.BrowserScreen
-import com.kazetsumi.app.ui.chapters.ChaptersScreen
 import com.kazetsumi.app.ui.components.AppMessages
 import com.kazetsumi.app.ui.components.FloatingNavBar
 import com.kazetsumi.app.ui.components.IconMotion
@@ -57,12 +56,16 @@ import com.kazetsumi.app.ui.components.LocalAppMessages
 import com.kazetsumi.app.ui.components.NavItem
 import com.kazetsumi.app.ui.components.appContainer
 import com.kazetsumi.app.ui.downloads.DownloadsScreen
-import com.kazetsumi.app.ui.library.LibraryDetailScreen
 import com.kazetsumi.app.ui.library.LibraryScreen
+import com.kazetsumi.app.ui.manga.MangaScreen
+import com.kazetsumi.app.ui.manga.MangaTarget
 import com.kazetsumi.app.ui.more.MoreScreen
+import com.kazetsumi.app.ui.more.MoreSection
+import com.kazetsumi.app.ui.more.MoreSectionScreen
 import com.kazetsumi.app.ui.more.SupportedSitesScreen
 import com.kazetsumi.app.ui.reader.ReaderScreen
 import com.kazetsumi.app.ui.theme.Dimens
+import com.kazetsumi.app.ui.updates.UpdatesScreen
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.flow.StateFlow
@@ -210,11 +213,15 @@ private fun AppNavHost(nav: NavHostController) {
             }
         nav.navigate(route)
     }
+    val mangaScreen: @Composable (MangaTarget) -> Unit = { target ->
+        MangaScreen(target, onBack = back, onOpenBrowser = { nav.navigate(Routes.browser(it)) }, onReadChapter = openChapterReader)
+    }
     NavHost(nav, startDestination = Routes.LIBRARY) {
         composable(Routes.LIBRARY) {
             LibraryScreen(
                 onOpen = { nav.navigate(Routes.libraryDetail(it)) },
                 onBrowse = { nav.navigateToTab(Routes.BROWSE) },
+                onUpdates = { nav.navigate(Routes.UPDATES) },
             )
         }
         composable(Routes.BROWSE) {
@@ -226,13 +233,29 @@ private fun AppNavHost(nav: NavHostController) {
         }
         composable(Routes.SEARCH_ALL, arguments = listOf(stringArg(Routes.ARG_QUERY))) { entry ->
             GlobalSearchScreen(
-                initialQuery = entry.arguments?.getString(Routes.ARG_QUERY).orEmpty(),
+                initialQuery = entry.argument(Routes.ARG_QUERY),
                 onBack = back,
                 onOpenManga = { source, id -> nav.navigate(Routes.manga(source, id)) },
             )
         }
         composable(Routes.DOWNLOADS) { DownloadsScreen() }
-        composable(Routes.MORE) { MoreScreen(onSupportedSites = { nav.navigate(Routes.SITES) }) }
+        composable(Routes.UPDATES) {
+            UpdatesScreen(
+                onBack = back,
+                onOpenManga = { nav.navigate(Routes.libraryDetail(it)) },
+                onReadChapter = openChapterReader,
+            )
+        }
+        composable(Routes.MORE) {
+            MoreScreen(
+                onUpdates = { nav.navigate(Routes.UPDATES) },
+                onSupportedSites = { nav.navigate(Routes.SITES) },
+                onSection = { nav.navigate(Routes.moreSection(it.name)) },
+            )
+        }
+        composable(Routes.MORE_SECTION, arguments = listOf(navArgument(Routes.ARG_SECTION) { type = NavType.StringType })) { entry ->
+            MoreSectionScreen(MoreSection.valueOf(entry.argument(Routes.ARG_SECTION)), onBack = back)
+        }
         composable(Routes.SITES) { SupportedSitesScreen(onBack = back, onOpen = { nav.navigate(Routes.browser(it)) }) }
         composable(Routes.SITES_PICK) {
             SupportedSitesScreen(onBack = back, onOpen = { url ->
@@ -245,31 +268,18 @@ private fun AppNavHost(nav: NavHostController) {
             arguments =
                 listOf(
                     navArgument(Routes.ARG_SOURCE) { type = NavType.StringType },
-                    navArgument(Routes.ARG_ID) {
-                        type =
-                            NavType.StringType
-                    },
+                    navArgument(Routes.ARG_ID) { type = NavType.StringType },
                 ),
         ) { entry ->
-            MangaDetailScreen(
-                source = entry.arguments?.getString(Routes.ARG_SOURCE).orEmpty(),
-                id = entry.arguments?.getString(Routes.ARG_ID).orEmpty(),
-                onBack = back,
-                onOpenBrowser = { nav.navigate(Routes.browser(it)) },
-                onReadChapter = openChapterReader,
-            )
+            mangaScreen(MangaTarget.Source(entry.argument(Routes.ARG_SOURCE), entry.argument(Routes.ARG_ID)))
         }
         composable(Routes.CHAPTERS, arguments = listOf(stringArg(Routes.ARG_URL))) { entry ->
-            ChaptersScreen(
-                url = entry.arguments?.getString(Routes.ARG_URL).orEmpty(),
-                onBack = back,
-                onReadChapter = openChapterReader,
-            )
+            mangaScreen(MangaTarget.Link(entry.argument(Routes.ARG_URL)))
         }
         composable(Routes.BROWSER, arguments = listOf(stringArg(Routes.ARG_URL))) { entry ->
             val picked by entry.savedStateHandle.getStateFlow(Routes.PICKED_URL, "").collectAsStateWithLifecycle()
             BrowserScreen(
-                startUrl = entry.arguments?.getString(Routes.ARG_URL).orEmpty(),
+                startUrl = entry.argument(Routes.ARG_URL),
                 onBack = back,
                 onDownload = { nav.navigate(Routes.chapters(it)) },
                 onSupportedSites = { nav.navigate(Routes.SITES_PICK) },
@@ -278,14 +288,7 @@ private fun AppNavHost(nav: NavHostController) {
             )
         }
         composable(Routes.LIBRARY_DETAIL, arguments = listOf(navArgument(Routes.ARG_KEY) { type = NavType.StringType })) { entry ->
-            LibraryDetailScreen(
-                key = entry.arguments?.getString(Routes.ARG_KEY).orEmpty(),
-                onBack = back,
-                onRead = openLibraryChapter,
-                onReadOnline = openChapterReader,
-                onCheckNew = { nav.navigate(Routes.chapters(it)) },
-                onOpenSource = { source, id -> nav.navigate(Routes.manga(source, id)) },
-            )
+            mangaScreen(MangaTarget.Saved(entry.argument(Routes.ARG_KEY)))
         }
         composable(
             Routes.READER,
@@ -301,19 +304,21 @@ private fun AppNavHost(nav: NavHostController) {
                 ),
         ) { entry ->
             ReaderScreen(
-                directory = entry.arguments?.getString(Routes.ARG_DIR).orEmpty(),
-                pdfPath = entry.arguments?.getString(Routes.ARG_PDF).orEmpty(),
-                cbzPath = entry.arguments?.getString(Routes.ARG_CBZ).orEmpty(),
-                onlineUrl = entry.arguments?.getString(Routes.ARG_URL).orEmpty(),
-                title = entry.arguments?.getString(Routes.ARG_TITLE).orEmpty(),
-                chapterUrl = entry.arguments?.getString(Routes.ARG_CHAPTER_URL).orEmpty(),
-                mangaKey = entry.arguments?.getString(Routes.ARG_MANGA_KEY).orEmpty(),
+                directory = entry.argument(Routes.ARG_DIR),
+                pdfPath = entry.argument(Routes.ARG_PDF),
+                cbzPath = entry.argument(Routes.ARG_CBZ),
+                onlineUrl = entry.argument(Routes.ARG_URL),
+                title = entry.argument(Routes.ARG_TITLE),
+                chapterUrl = entry.argument(Routes.ARG_CHAPTER_URL),
+                mangaKey = entry.argument(Routes.ARG_MANGA_KEY),
                 onOpenChapter = openLibraryChapter,
                 onBack = back,
             )
         }
     }
 }
+
+private fun NavBackStackEntry.argument(name: String): String = arguments?.getString(name).orEmpty()
 
 private fun stringArg(name: String) =
     navArgument(name) {
