@@ -1,4 +1,4 @@
-package com.kazetsumi.app.ui.browse
+package com.kazetsumi.app.ui.manga
 
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
