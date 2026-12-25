@@ -87,11 +87,11 @@ object LibraryBackup {
             if (present == null) {
                 if (restoredChapters.isEmpty() && !saved.bookmarked) continue
                 addedManga++
-                byKey[saved.key] = saved.copy(chapters = restoredChapters.sortedByDescending { it.downloadedAt })
+                byKey[saved.key] = saved.copy(chapters = ChapterOrder.newestFirst(restoredChapters))
             } else {
                 byKey[saved.key] =
                     present.copy(
-                        chapters = (present.chapters + restoredChapters).sortedByDescending { it.downloadedAt },
+                        chapters = ChapterOrder.newestFirst(present.chapters + restoredChapters),
                         bookmarked = present.bookmarked || saved.bookmarked,
                         coverUrl = present.coverUrl ?: saved.coverUrl,
                         sourceId = present.sourceId.ifEmpty { saved.sourceId },
