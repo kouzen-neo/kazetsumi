@@ -52,17 +52,10 @@ object ChapterFiles {
         withContext(Dispatchers.IO) {
             if (pageFiles.isEmpty()) throw IOException("No pages to export")
             target.parentFile?.mkdirs()
-            val seenNames = mutableSetOf<String>()
+            val entryNames = entryNames(pageFiles.map { it.name })
             ZipOutputStream(target.outputStream().buffered()).use { zip ->
                 zip.setLevel(java.util.zip.Deflater.NO_COMPRESSION)
-                pageFiles.forEachIndexed { index, page ->
-                    val entryName =
-                        if (page.name in seenNames) {
-                            "${(index + 1).toString().padStart(ENTRY_DIGITS, '0')}_${page.name}"
-                        } else {
-                            page.name
-                        }
-                    seenNames += entryName
+                pageFiles.zip(entryNames).forEach { (page, entryName) ->
                     zip.putNextEntry(ZipEntry(entryName))
                     page.inputStream().use { it.copyTo(zip) }
                     zip.closeEntry()
@@ -70,6 +63,16 @@ object ChapterFiles {
             }
             target
         }
+
+    /**
+     * Archive names for [pageNames]. CBZ readers sort pages by name, so when the names repeat or
+     * are not in order (chapters merged into a volume) every page gets a running number in front.
+     */
+    internal fun entryNames(pageNames: List<String>): List<String> {
+        if (pageNames.zipWithNext().all { (a, b) -> a < b }) return pageNames
+        val digits = maxOf(ENTRY_DIGITS, pageNames.size.toString().length)
+        return pageNames.mapIndexed { index, name -> "${(index + 1).toString().padStart(digits, '0')}_$name" }
+    }
 
     /**
      * Writes the pages as a PDF, one image per page at its own size. Large pages are scaled
