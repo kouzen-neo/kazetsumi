@@ -41,9 +41,11 @@ object LibraryUpdates {
                 val source = container.source(manga.site) ?: continue
                 try {
                     val feed = source.chapters(manga.sourceId, language)
-                    val urls = (feed.hosted + feed.external).map { it.url }.toSet()
-                    if (urls.isEmpty()) continue
-                    val fresh = container.library.recordChapterScan(manga.key, urls)
+                    val latest =
+                        (feed.hosted + feed.external)
+                            .map { ChapterUpdate(it.url, label(it.volume, it.number, it.title), it.language) }
+                    if (latest.isEmpty()) continue
+                    val fresh = container.library.recordChapterScan(manga.key, latest)
                     totalNew += fresh.size
                     if (container.settings.autoDownload.value && fresh.isNotEmpty()) {
                         val ref = MangaRef(manga.key, manga.title, manga.site, manga.url, manga.coverUrl)

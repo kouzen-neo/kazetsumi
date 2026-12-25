@@ -1,4 +1,4 @@
-package com.kazetsumi.app.ui.browse
+package com.kazetsumi.app.ui.manga
 
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
