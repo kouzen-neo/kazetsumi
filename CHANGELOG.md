@@ -4,6 +4,24 @@ All notable changes to Kazetsumi are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **gallery-dl 1.32.23.** Adds asurascans and fixes several sites, Rawkuma among them.
+
+### Fixed
+
+- **Chapter order.** Library lists chapters by number instead of by download time, so Next and
+  Previous chapter, Continue reading, and Merge volume follow the series even when chapters were
+  downloaded out of order. Existing libraries are sorted when the app opens.
+- **Merged CBZ volumes.** Pages stay in reading order in every CBZ reader.
+- **Sharing several chapters.** Chapters of a manga with a long title no longer replace each other
+  in the share; a long title is shortened instead of the chapter number.
+- **PDF and CBZ downloads no longer overwrite other chapters.** Titles in Japanese, Korean, and
+  other scripts get their own folder instead of sharing "untitled", and a second version of the
+  same chapter is saved next to the first one.
+
 ## [v0.4.0] - 2026-12-16
 
 ### Added
