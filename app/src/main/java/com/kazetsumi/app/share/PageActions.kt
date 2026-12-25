@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
+import com.kazetsumi.app.library.FileNames
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -21,7 +22,7 @@ object PageActions {
     private const val JPEG_QUALITY = 92
     private const val MIME = "image/jpeg"
     private const val ALBUM = "Kazetsumi"
-    private const val MAX_NAME_LENGTH = 80
+    private const val FALLBACK_NAME = "page"
 
     /** Opens the share sheet with [bitmap] as a JPEG named after [name]. */
     suspend fun share(
@@ -29,7 +30,7 @@ object PageActions {
         bitmap: Bitmap,
         name: String,
     ) {
-        val file = File(File(context.cacheDir, "exports").apply { mkdirs() }, "${safe(name)}.jpg")
+        val file = File(File(context.cacheDir, "exports").apply { mkdirs() }, "${FileNames.safe(name, FALLBACK_NAME)}.jpg")
         writeJpeg(bitmap, file)
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
         val intent =
@@ -46,7 +47,7 @@ object PageActions {
         bitmap: Bitmap,
         name: String,
     ) = withContext(Dispatchers.IO) {
-        val fileName = "${safe(name)}.jpg"
+        val fileName = "${FileNames.safe(name, FALLBACK_NAME)}.jpg"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values =
                 ContentValues().apply {
@@ -95,6 +96,4 @@ object PageActions {
     ) {
         if (!bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)) throw IOException("Could not encode the page")
     }
-
-    private fun safe(name: String) = name.replace(Regex("[^A-Za-z0-9 ._-]"), "_").take(MAX_NAME_LENGTH).ifBlank { "page" }
 }

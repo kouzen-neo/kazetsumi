@@ -12,9 +12,11 @@ import com.kazetsumi.app.engine.EngineFailure
 import com.kazetsumi.app.engine.ErrorKind
 import com.kazetsumi.app.library.ChapterFiles
 import com.kazetsumi.app.library.LibraryChapter
+import com.kazetsumi.app.library.LibraryStore
 import com.kazetsumi.app.library.MangaRef
 import com.kazetsumi.app.library.PdfQuality
 import com.kazetsumi.app.settings.Settings
+import java.io.File
 import java.io.IOException
 
 /** Downloads one chapter in a foreground service and records it in the Library. */
@@ -94,7 +96,10 @@ class DownloadWorker(
                 val now = System.currentTimeMillis()
                 when (format) {
                     Settings.FORMAT_PDF -> {
-                        val pdfTarget = DownloadPaths.pdfTarget(root, manga.site, manga.title, chapterLabel)
+                        val pdfTarget =
+                            claimTarget(container.library, url) { taken ->
+                                DownloadPaths.pdfTarget(root, manga.site, manga.title, chapterLabel, taken)
+                            }
                         val quality = PdfQuality.fromSetting(container.settings.pdfQuality.value)
                         try {
                             ChapterFiles.exportPdf(directory, pdfTarget, quality)
@@ -117,10 +122,15 @@ class DownloadWorker(
                         } catch (e: IOException) {
                             Log.w(TAG, "PDF build failed for $title", e)
                             failure = EngineFailure(ErrorKind.ENGINE, e.message ?: "Could not create PDF")
+                        } finally {
+                            releaseTarget(pdfTarget)
                         }
                     }
                     Settings.FORMAT_CBZ -> {
-                        val cbzTarget = DownloadPaths.cbzTarget(root, manga.site, manga.title, chapterLabel)
+                        val cbzTarget =
+                            claimTarget(container.library, url) { taken ->
+                                DownloadPaths.cbzTarget(root, manga.site, manga.title, chapterLabel, taken)
+                            }
                         try {
                             ChapterFiles.exportCbz(directory, cbzTarget)
                             if (shared) MediaIndex.scan(applicationContext, listOf(cbzTarget.path))
@@ -142,6 +152,8 @@ class DownloadWorker(
                         } catch (e: IOException) {
                             Log.w(TAG, "CBZ build failed for $title", e)
                             failure = EngineFailure(ErrorKind.ENGINE, e.message ?: "Could not create CBZ")
+                        } finally {
+                            releaseTarget(cbzTarget)
                         }
                     }
                     else -> {
@@ -178,8 +190,34 @@ class DownloadWorker(
         )
     }
 
+    /**
+     * Picks the file for the chapter at [url] with [choose], skipping files of other Library chapters
+     * and of downloads that are being saved right now. Pair with [releaseTarget].
+     */
+    private fun claimTarget(
+        library: LibraryStore,
+        url: String,
+        choose: (taken: (String) -> Boolean) -> File,
+    ): File =
+        synchronized(claimedPaths) {
+            val saved =
+                library.manga.value
+                    .flatMap { it.chapters }
+                    .filter { it.url != url }
+                    .map { it.singleFilePath }
+                    .toSet()
+            choose { it in saved || it in claimedPaths }.also { claimedPaths += it.path }
+        }
+
+    private fun releaseTarget(target: File) {
+        synchronized(claimedPaths) { claimedPaths -= target.path }
+    }
+
     private companion object {
         const val TAG = "DownloadWorker"
         const val REPORT_INTERVAL_MS = 500L
+
+        /** Files that parallel downloads are writing but have not recorded in the Library yet. */
+        val claimedPaths = mutableSetOf<String>()
     }
 }

@@ -10,6 +10,7 @@ import androidx.core.content.FileProvider
 import com.kazetsumi.app.R
 import com.kazetsumi.app.library.CbzPages
 import com.kazetsumi.app.library.ChapterFiles
+import com.kazetsumi.app.library.FileNames
 import com.kazetsumi.app.library.LibraryChapter
 import com.kazetsumi.app.library.PdfPages
 import com.kazetsumi.app.library.PdfQuality
@@ -82,21 +83,22 @@ object ShareActions {
     }
 
     /**
-     * Builds one file per chapter in the cache (or reuses an existing PDF/CBZ) and shares them
-     * together. Throws IOException when a chapter has no readable pages.
+     * Builds one file per chapter in the cache (or reuses an existing PDF/CBZ), named after
+     * [seriesTitle] and the chapter, and shares them together. Throws IOException when a chapter has no readable pages.
      */
     suspend fun shareChapters(
         context: Context,
-        chapters: List<Pair<LibraryChapter, String>>,
+        chapters: List<LibraryChapter>,
+        seriesTitle: String,
         format: ExportFormat,
         pdfQuality: PdfQuality = PdfQuality.BALANCED,
     ) {
         if (chapters.isEmpty()) return
+        val names = FileNames.exportNames(seriesTitle, chapters.map { it.label })
         val uris =
             ArrayList(
-                chapters.map { (chapter, name) ->
-                    val safeName = sanitize(name)
-                    val target = File(File(context.cacheDir, EXPORT_DIR), "$safeName.${format.extension}")
+                chapters.zip(names).map { (chapter, name) ->
+                    val target = File(File(context.cacheDir, EXPORT_DIR), "$name.${format.extension}")
                     val file =
                         when (format) {
                             ExportFormat.CBZ ->
@@ -133,7 +135,7 @@ object ShareActions {
         if (chapters.isEmpty()) return
         val allPages = chapters.flatMap { chapterPageFiles(context, it) }
         if (allPages.isEmpty()) throw IOException("No readable pages to merge")
-        val target = File(File(context.cacheDir, EXPORT_DIR), "${sanitize(volumeName)}.${format.extension}")
+        val target = File(File(context.cacheDir, EXPORT_DIR), "${FileNames.safe(volumeName, fallback = "volume")}.${format.extension}")
         val file =
             when (format) {
                 ExportFormat.CBZ -> ChapterFiles.exportCbzFromFiles(allPages, target)
@@ -170,8 +172,6 @@ object ShareActions {
         context.startActivity(Intent.createChooser(intent, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    private fun sanitize(name: String): String = name.replace(Regex("[^A-Za-z0-9 ._-]"), "_").take(MAX_NAME_LENGTH).ifBlank { "chapter" }
-
     private fun installedKazeko(context: Context): String? =
         KAZEKO_PACKAGES.firstOrNull { name ->
             try {
@@ -193,6 +193,4 @@ object ShareActions {
         uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
         return clip
     }
-
-    private const val MAX_NAME_LENGTH = 80
 }
