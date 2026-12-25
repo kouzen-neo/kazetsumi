@@ -44,23 +44,29 @@ the background, and read them offline.
   (Original / Balanced / Compact quality), or a single CBZ per chapter (so individual pages do not
   clutter the gallery) in `Download/Kazetsumi` (or the app's own folder).
 - **Library and reader**: downloaded and bookmarked manga in a searchable, sortable, filterable
-  cover grid with simple categories (Reading, To translate, Completed), pull-to-refresh and
+  cover grid with simple categories (Reading, Completed, and your own), pull-to-refresh and
   optional background new-chapter checks, chapter release dates, read/unread tracking, a reader
   supporting Webtoon, Paged RTL (manga), and Paged LTR modes with zoom, brightness, keep-screen-on,
   resume page, and Next/Previous chapter controls for local images, PDFs, CBZs, and online
-  chapters, plus single-chapter or merged-volume CBZ/PDF export.
+  chapters.
+- **One page per manga**: every chapter with its download state, whether the manga was opened from
+  Browse, Library, or Updates. Tap a chapter to read it, online or downloaded; long-press to select.
+- **Updates**: the new chapters found for bookmarked manga, newest first, ready to read or download.
+- **Save as PDF or CBZ**: one chapter, several files, or several chapters in one file, to any place
+  you pick in the system file manager.
 - **Quick catch-up**: Continue reading, Mark previous as read, Download next unread chapters,
   optional automatic downloads of new chapters, volume-key page turns, a reading mode remembered
   per manga, and an In library badge in Browse.
 - **Backup and restore**: the Library, read progress, and settings in one JSON file.
-- **Library and reader extras**: list layout, custom categories, chapter order and hide read,
+- **Library and reader extras**: list layout, chapter order and hide read,
   swipe actions, page/clock/battery line, reader background and border trimming, long-press a page
   to share, save, or set as cover, delete after reading, storage use, and statistics.
 - **Downloads and Browse extras**: Pause/Resume all and Start now, recent searches, Recently
   viewed, Search all sources, and launcher shortcuts.
-- **Translate**: hands a chapter to a translator app, with its title, chapter and cover.
+- **Share pages**: hands a chapter's pages to another app, or straight to
+  [Kazeko](https://kazeko.kouzen.my.id) for translation when it is installed.
 - **Blocked sites**: DNS-over-HTTPS for downloads, and as a fallback for pages that fail to load.
-- **Engine updates**: More, Update engine installs the newest gallery-dl from PyPI, checks its
+- **Engine updates**: More > Download engine installs the newest gallery-dl from PyPI, checks its
   SHA-256 and rolls back if it does not start.
 - **Look**: Material 3 Expressive, monochrome or wallpaper colors, light, dark and pure black.
 

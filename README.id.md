@@ -45,26 +45,32 @@ lain di browser bawaan, unduh chapter di latar belakang, lalu baca tanpa interne
   CBZ per chapter (agar halaman tidak memenuhi galeri) di `Download/Kazetsumi` (atau folder milik
   aplikasi).
 - **Library dan pembaca**: manga yang diunduh dan di-bookmark dalam grid sampul dengan pencarian,
-  pengurutan, filter, kategori (Reading, To translate, Completed), pull-to-refresh dan cek chapter
+  pengurutan, filter, kategori (Reading, Completed, dan buatan sendiri), pull-to-refresh dan cek chapter
   baru otomatis di latar belakang, tanggal rilis chapter, penanda sudah/belum dibaca, pembaca
   dengan mode Webtoon, Paged RTL (manga), dan Paged LTR lengkap dengan zoom, brightness,
   keep-screen-on, lanjut halaman terakhir, serta navigasi chapter sebelumnya/berikutnya untuk
-  gambar lokal, PDF, CBZ, dan chapter online, plus ekspor CBZ/PDF per chapter maupun gabung volume.
+  gambar lokal, PDF, CBZ, dan chapter online.
+- **Satu halaman per manga**: semua chapter beserta status unduhannya, baik dibuka dari Browse,
+  Library, maupun Updates. Ketuk chapter untuk membaca (online atau hasil unduhan), tekan lama untuk
+  memilih.
+- **Updates**: chapter baru dari manga yang di-bookmark, terbaru di atas, siap dibaca atau diunduh.
+- **Simpan sebagai PDF atau CBZ**: satu chapter, beberapa berkas, atau beberapa chapter dalam satu
+  berkas, ke lokasi mana pun yang dipilih di file manager.
 - **Lanjut baca dengan cepat**: tombol Continue reading, tandai chapter sebelumnya sudah dibaca,
   unduh chapter belum dibaca berikutnya, unduh otomatis chapter baru (opsional), ganti halaman
   dengan tombol volume, mode baca yang diingat per manga, dan penanda In library di Browse.
 - **Backup dan restore**: Library, progres baca, dan pengaturan dalam satu file JSON.
-- **Tambahan Library dan pembaca**: tampilan list, kategori buatan sendiri, urutan chapter dan
+- **Tambahan Library dan pembaca**: tampilan list, urutan chapter dan
   sembunyikan yang sudah dibaca, geser untuk aksi, info halaman/jam/baterai, warna latar dan
   pemangkas tepi halaman, tekan lama halaman untuk bagikan, simpan, atau jadikan sampul, hapus
   setelah dibaca, ukuran penyimpanan, dan statistik.
 - **Tambahan Downloads dan Browse**: Pause/Resume semua dan Start now, riwayat pencarian, Recently
   viewed, cari di semua source, dan shortcut di ikon aplikasi.
-- **Translate**: mengirim chapter ke aplikasi penerjemah, lengkap dengan judul, chapter, dan
-  sampulnya.
+- **Bagikan halaman**: mengirim halaman chapter ke aplikasi lain, atau langsung ke
+  [Kazeko](https://kazeko.kouzen.my.id) untuk diterjemahkan kalau sudah terpasang.
 - **Situs yang diblokir**: DNS-over-HTTPS untuk unduhan, dan sebagai cadangan untuk halaman yang
   gagal dimuat.
-- **Update engine**: More, Update engine memasang gallery-dl terbaru dari PyPI, memeriksa
+- **Update engine**: More > Download engine memasang gallery-dl terbaru dari PyPI, memeriksa
   SHA-256-nya, dan kembali ke versi lama kalau gagal berjalan.
 - **Tampilan**: Material 3 Expressive, warna monokrom atau mengikuti wallpaper, terang, gelap,
   dan hitam pekat.

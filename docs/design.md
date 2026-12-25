@@ -21,10 +21,10 @@ Floating navigation bar with four items, plus a FAB.
 
 | Tab | Icon (Material Symbols Rounded) | Content |
 |---|---|---|
-| Library | `collections_bookmark` | Downloaded and saved manga: "Reading" row, grid, categories, sort, new-chapter badges |
+| Library | `collections_bookmark` | Downloaded and saved manga: "Reading" row, grid, categories, sort, new-chapter badges, Updates button |
 | Browse | `explore` | Source picker (native sources from the source pack), Browser (WebView for other sites) |
 | Downloads | `download`, with a count badge | Active queue (wavy progress, pause, resume, cancel, reorder) and history (finished, failed with reason and Retry) |
-| More | `more_horiz` | Settings, engine version and "Update engine", site accounts, supported sites, about and licences |
+| More | `more_horiz` | Updates, supported sites, then one row per settings section (Appearance, Library, Downloads, Browse and sources, Network and browser, Backup, Statistics, Download engine, About), each on its own page |
 
 - **FAB menu** (`FloatingActionButtonMenu`), icon `add_link`, on Library and Downloads:
   Paste URL, Open Browser, Import from file. Links shared from other apps open the same flow.
@@ -32,8 +32,17 @@ Floating navigation bar with four items, plus a FAB.
   gesture inset.
 - The bar slides away when scrolling down and returns when scrolling up.
 - On tablets and in landscape the bar becomes a navigation rail.
-- A separate Updates tab is not planned at first; new chapters show as badges and a Library
-  section.
+- **Updates** is a page, not a tab: it opens from the Library header, with a count badge for new
+  chapters not seen yet, and from More.
+- **One page per manga**, wherever it is opened from. The header holds the cover, title, facts and
+  one main button (Start or Continue reading); everything else is in the top bar or its menu.
+- **Chapter rows**: tap reads (downloaded files first, else online), long press selects several (mark
+  as read, save, delete), swipe marks as read or deletes the download, the icon
+  shows the download state and starts, cancels or retries a download, and the menu holds the rest.
+- **Save as PDF or CBZ** opens the system file picker: a file for one chapter or a merged volume, a
+  folder for several files. Share is only for sending pages to another app.
+- **No promotion of other apps.** "Send to Kazeko" replaces "Share pages" in the chapter menu only
+  when Kazeko is installed; the app never asks to install it.
 
 ### Blur
 
@@ -107,7 +116,7 @@ Floating navigation bar with four items, plus a FAB.
 | `MaterialExpressiveTheme` | Whole app |
 | `ShortNavigationBar` / navigation rail | Main navigation |
 | `FloatingActionButtonMenu` | The "+" FAB |
-| `HorizontalFloatingToolbar` | Reader controls; multi-select actions in Library (delete, export, translate) |
+| `HorizontalFloatingToolbar` | Reader controls |
 | `SplitButtonLayout` | "Download" on the details page: main action plus options (format, chapter range) |
 | `ButtonGroup`, toggle buttons | Sort (A–Z, latest), reader mode (paged, webtoon), download status filter |
 | Hero carousel | Top of Browse (popular titles) |

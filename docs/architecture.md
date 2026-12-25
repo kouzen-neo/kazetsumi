@@ -86,9 +86,9 @@ passed to gallery-dl for logins and Cloudflare.
 - Parallel downloads (1–3) distribute chapters across separate WorkManager chains; failed or
   cancelled items keep their request metadata for one-tap Retry.
 - Optional background new-chapter checks (`UpdatesWorker`) run periodically for bookmarked
-  native-source titles and can also be triggered by pull-to-refresh in Library. With the
-  automatic download setting on, the chapters a check finds new are queued oldest first through
-  the normal download queue.
+  native-source titles and can also be triggered by pull-to-refresh in Library or Refresh in
+  Updates. With the automatic download setting on, the chapters a check finds new are queued oldest
+  first through the normal download queue.
 - Pause all cancels the WorkManager chains and remembers the ids as paused; Resume all, Retry, and
   Start now queue a new copy and hide the old entry (ids kept in the `downloads` preferences until
   Clear finished). Start now runs in its own `downloads-now` chain.
@@ -97,7 +97,12 @@ passed to gallery-dl for logins and Cloudflare.
 ## Library data and backups
 
 - `LibraryStore` keeps `files/library.json` (manga, chapters, read history, last read page,
-  category, and the reading mode chosen per manga).
+  category, the reading mode chosen per manga, and the latest chapters found by update checks).
+- `ChapterScan` compares a check with what is known and records new chapters as `ChapterUpdate`
+  entries (at most 50 per manga); `UpdateFeed` lists them for the Updates page and counts the ones
+  found since the page was last opened.
+- `MangaChapter.merge` joins a source's chapter list with the downloaded chapters, so the manga
+  page shows both in one list and still works offline or when the site drops a chapter.
 - More > Backup writes a `kazetsumi-backup` JSON file (format version 1) with the Library, read
   history, and settings (`Settings.exportValues`). Restore merges: current entries win, read
   history is joined, and backed-up chapters are kept only when their files exist on the device.
@@ -119,9 +124,11 @@ When a site change breaks an extractor before a fixed gallery-dl release is out,
 fix goes in `engine/python/kazetsumi_engine/site_fixes.py`. gallery-dl's files stay unchanged and
 its own result wins when it has one. Remove a fix once the bundled gallery-dl has it.
 
-## Kazeko
+## Saving and sharing
 
-Translate hands a chapter's pages to [Kazeko](https://kazeko.kouzen.my.id), a separate manga
-translator app, through an Android share intent with the manga title, chapter and cover as
-extras. Without Kazeko installed, the app offers its website or any other app. The two apps
-share no code.
+- `SaveActions` writes a chapter, or several merged in reading order, as PDF or CBZ to a document
+  the user picked through the Storage Access Framework, so no storage permission is needed. A
+  chapter already downloaded in that format is copied as is. An unfinished file is deleted.
+- `ShareActions` sends a chapter's pages through an Android share intent with the manga title,
+  chapter and cover as extras: to [Kazeko](https://kazeko.kouzen.my.id), a separate manga
+  translator app, when it is installed, else to an app the user picks. The two apps share no code.
