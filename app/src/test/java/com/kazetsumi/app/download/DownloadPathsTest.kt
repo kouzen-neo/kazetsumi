@@ -26,7 +26,20 @@ class DownloadPathsTest {
     }
 
     @Test
-    fun sanitizeSegmentFallsBackOnBlankInput() {
-        assertEquals("chapter", DownloadPaths.sanitizeSegment("   ...  ", "chapter"))
+    fun titlesInOtherScriptsGetTheirOwnFolders() {
+        val root = File("/tmp/kazetsumi")
+        val first = DownloadPaths.cbzTarget(root, "rawkuma", "葬送のフリーレン", "Chapter 1")
+        val second = DownloadPaths.cbzTarget(root, "rawkuma", "薬屋のひとりごと", "Chapter 1")
+        assertEquals("葬送のフリーレン", first.parentFile?.name)
+        assertEquals("薬屋のひとりごと", second.parentFile?.name)
+    }
+
+    @Test
+    fun targetOfAnotherChapterIsNotReused() {
+        val root = File("/tmp/kazetsumi")
+        val first = DownloadPaths.pdfTarget(root, "mangadex", "Sample Title", "Chapter 5")
+        val second = DownloadPaths.pdfTarget(root, "mangadex", "Sample Title", "Chapter 5") { it == first.path }
+        assertEquals("Chapter 5 (2).pdf", second.name)
+        assertEquals(first.parentFile, second.parentFile)
     }
 }
