@@ -143,7 +143,7 @@ extractor before a fixed gallery-dl release is out, a small runtime fix can go i
 
 ## Support
 
-If you like Kazetsumi, you can support it on [Ko-fi](https://ko-fi.com/kouzenakashi).
+<a href="https://ko-fi.com/kouzenakashi"><img src="https://ko-fi.com/img/githubbutton_sm.svg" height="36" alt="Support me on Ko-fi"></a>
 
 ## Licences
 

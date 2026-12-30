@@ -117,7 +117,7 @@ menyediakan semuanya. Untuk berkontribusi, lihat [CONTRIBUTING.md](CONTRIBUTING.
 
 ## Dukungan
 
-Kalau suka Kazetsumi, kamu bisa mendukungnya di [Ko-fi](https://ko-fi.com/kouzenakashi).
+<a href="https://ko-fi.com/kouzenakashi"><img src="https://ko-fi.com/img/githubbutton_sm.svg" height="36" alt="Dukung di Ko-fi"></a>
 
 ## Lisensi
 
