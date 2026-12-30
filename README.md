@@ -141,6 +141,10 @@ extractor before a fixed gallery-dl release is out, a small runtime fix can go i
 
 ---
 
+## Support
+
+If you like Kazetsumi, you can support it on [Ko-fi](https://ko-fi.com/kouzenakashi).
+
 ## Licences
 
 - gallery-dl: GPL-2.0-only, by Mike Fährmann. Bundled unchanged as a separate program.

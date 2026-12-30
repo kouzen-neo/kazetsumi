@@ -115,6 +115,10 @@ menyediakan semuanya. Untuk berkontribusi, lihat [CONTRIBUTING.md](CONTRIBUTING.
 
 ---
 
+## Dukungan
+
+Kalau suka Kazetsumi, kamu bisa mendukungnya di [Ko-fi](https://ko-fi.com/kouzenakashi).
+
 ## Lisensi
 
 - gallery-dl: GPL-2.0-only, oleh Mike Fährmann. Disertakan tanpa diubah sebagai program terpisah.
